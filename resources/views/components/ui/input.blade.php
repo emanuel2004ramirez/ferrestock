@@ -21,7 +21,5 @@
         @endif
         {{ $attributes->except($isInvalid ? ['aria-invalid', 'aria-describedby'] : [])->class('form-input') }}>
     @if ($type === 'search') </div> @endif
-    @error($errorKey)
-        <p id="{{ $id }}-error" class="form-error">{{ $message }}</p>
-    @enderror
+    <x-ui.field-error :field="$errorKey" :id="$id" />
 </div>

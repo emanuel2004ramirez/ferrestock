@@ -97,6 +97,63 @@ class FerreStockTest extends TestCase
         });
     }
 
+    public function test_pos_edits_draft_and_replays_a_split_payment_without_duplicate_reservations(): void
+    {
+        $this->actingAs($this->user('warehouse'))->get('/pos')->assertForbidden();
+        $this->actingAs($this->user('cashier'))->get('/pos')->assertOk()->assertSee('Nueva venta');
+        $this->getJson('/api/pos?q=clav')->assertJsonPath('products.0.sku', 'CLAVO');
+        $input = ['customer_id' => $this->customer, 'items' => [['product_id' => $this->product, 'quantity' => 1]]];
+        $this->post('/pos', $input)->assertRedirect();
+        $sale = Sale::sole();
+        $input['items'][0]['presentation_id'] = $this->presentation;
+        $input['items'][0]['quantity'] = 2;
+        $this->put("/pos/$sale->id", $input)->assertRedirect();
+        $this->get("/pos?sale=$sale->id")->assertOk()->assertSee('240.00')->assertSee('30.0000');
+        $line = $sale->saleLines()->sole();
+        $payload = ['allocations' => [$line->id => [$this->store => 20, $this->warehouse => 4]], 'request_key' => 'retry', 'card' => '40', 'cash' => '199'];
+        $url = "/pos/$sale->id/confirmar";
+        $missing = ['allocations' => [$line->id => [$this->store => '', $this->warehouse => '']]] + $payload;
+        $message = 'Asigna una cantidad a la tienda, a la bodega o a ambas.';
+        $this->from("/pos?sale=$sale->id")->post($url, $missing)
+            ->assertSessionHasErrors(["allocations.$line->id" => $message]);
+        $this->withCookie(session()->getName(), session()->getId())->get("/pos?sale=$sale->id")
+            ->assertSee($message)->assertDontSee('field is required');
+        $this->post($url, $payload)->assertSessionHasErrors();
+        $this->assertDatabaseCount('payments', 0);
+        $payload['cash'] = '250';
+        for ($i = 0; $i < 2; $i++) {
+            $this->post($url, $payload)->assertRedirect()->assertSessionHas('receipt.change', '50.00');
+        }
+        $this->get('/pos')->assertSee('Cambio L 50.00');
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertDatabaseHas('payments', ['method' => 'cash', 'applied' => 200, 'received' => 250, 'change' => 50]);
+        $this->assertBalance($this->store, '30.0000', '20.0000');
+        $this->assertBalance($this->warehouse, '10.0000', '4.0000');
+    }
+
+    public function test_pos_quote_requires_available_stock_and_converts_once(): void
+    {
+        $id = $this->asAdmin(function () {
+            $quotes = app(QuoteService::class);
+            $id = $quotes->draft($this->customer, today()->addDay()->toDateString(), [['product_id' => $this->product, 'quantity' => 12]]);
+            $quotes->transition($id, 'accepted');
+
+            return $id;
+        });
+        $this->actingAs($this->user('cashier'))->get("/pos?quote=$id")->assertOk()->assertSee('Válida hasta');
+        $line = QuoteLine::sole();
+        $url = "/api/pos/cotizaciones/$id/convertir";
+        $payload = ['request_key' => 'conversion', 'allocations' => [$line->id => [$this->warehouse => 12]], 'transfer' => '120'];
+        $this->postJson($url, $payload)->assertUnprocessable();
+        $this->assertDatabaseCount('sales', 0);
+        $payload['allocations'] = [$line->id => [$this->store => 12]];
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('data.change', '0.00');
+        $this->postJson($url, $payload)->assertOk();
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('sales', 1);
+        $this->assertDatabaseHas('quotes', ['id' => $id, 'status' => 'converted']);
+    }
+
     public function test_presentation_allocations_payment_and_partial_then_final_delivery(): void
     {
         $this->asAdmin(function () {

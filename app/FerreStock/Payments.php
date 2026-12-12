@@ -10,8 +10,29 @@ use App\Models\SalesReturn;
 
 class Payments
 {
-    public function record(Sale $sale, array $payments): void
+    public function tender(string $total, array $amounts): array
     {
+        $remaining = $total;
+        $payments = [];
+        foreach (['card', 'transfer', 'other', 'cash'] as $method) {
+            $received = Decimal::money($amounts[$method] ?? '0');
+            if (bccomp($received, '0', 2) === 0) {
+                continue;
+            }
+            $applied = $method === 'cash' ? $remaining : $received;
+            RuleViolation::ensure(bccomp($applied, '0', 2) > 0 && Decimal::atLeast($remaining, $applied), 'Los pagos sin efectivo exceden el saldo o ya cubren el total.');
+            RuleViolation::ensure(Decimal::atLeast($received, $applied), 'El efectivo recibido es insuficiente.');
+            $payments[] = compact('method', 'received', 'applied');
+            $remaining = bcsub($remaining, $applied, 2);
+        }
+        RuleViolation::ensure($remaining === '0.00', 'Faltan L '.$remaining.' para completar el pago.');
+
+        return $payments;
+    }
+
+    public function record(Sale $sale, array $payments): string
+    {
+        $change = '0.00';
         $sum = '0.00';
         foreach ($payments as $input) {
             $method = $input['method'] ?? '';
@@ -20,13 +41,16 @@ class Payments
             $received = Decimal::money($input['received'] ?? $applied);
             RuleViolation::ensure(bccomp($applied, '0', 2) > 0 && Decimal::atLeast($received, $applied), 'Importe aplicado inválido.');
             RuleViolation::ensure($method === 'cash' || $received === $applied, 'Solo el efectivo permite cambio.');
-            Payment::create([
+            $payment = Payment::create([
                 'sale_id' => $sale->id, 'method' => $method, 'applied' => $applied,
                 'received' => $received, 'change' => bcsub($received, $applied, 2),
             ]);
             $sum = bcadd($sum, $applied, 2);
+            $change = bcadd($change, $payment->change, 2);
         }
         RuleViolation::ensure(bccomp($sum, $sale->total, 2) === 0, 'Los pagos aplicados deben cubrir exactamente el total.');
+
+        return $change;
     }
 
     public function refund(Sale $sale, SalesReturn|Cancellation $document, string $amount): void

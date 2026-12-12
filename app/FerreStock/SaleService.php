@@ -85,6 +85,7 @@ class SaleService
             ksort($locations);
             $sum = '0';
             foreach ($locations as $location => $value) {
+                RuleViolation::ensure(is_int($location) && $location > 0, 'Ubicación de reserva inválida.');
                 $place = Catalog::active(Location::class, (int) $location);
                 RuleViolation::ensure(! $immediate || $place->kind === 'store', 'La entrega inmediata corresponde a la tienda.');
                 $quantity = $this->inventory->quantity($line->product_id, $value);
@@ -95,7 +96,7 @@ class SaleService
             RuleViolation::ensure($sum === $line->base_quantity, 'La suma de reservas debe igualar lo vendido por línea.');
         }
         $sale->update(['total' => $this->pricing->total($lines), 'status' => 'confirmed', 'confirmed_at' => now()]);
-        $this->payments->record($sale, $payments);
+        $change = $this->payments->record($sale, $payments);
         if ($immediate) {
             foreach (array_keys($dispatches) as $dispatchId) {
                 $this->dispatch->start($dispatchId);
@@ -109,7 +110,7 @@ class SaleService
         }
         $this->actor->audit($sale->getTable(), $sale->id, 'confirmed');
 
-        return ['id' => $sale->id, 'number' => 'V-'.$sale->id, 'total' => $sale->total, 'dispatches' => $dispatches];
+        return ['id' => $sale->id, 'number' => 'V-'.$sale->id, 'total' => $sale->total, 'change' => $change, 'dispatches' => $dispatches];
     }
 
     public function reassign(int $reservationId, int $destination, mixed $value, string $key): int

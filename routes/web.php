@@ -20,6 +20,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     require __DIR__.'/inventory.php';
     require __DIR__.'/purchases.php';
+    require __DIR__.'/pos.php';
     Route::name('catalogs.')->group(function () {
         $api = false;
         require __DIR__.'/catalogs.php';

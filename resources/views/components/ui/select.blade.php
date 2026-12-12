@@ -13,7 +13,5 @@
             <option value="{{ $key }}" @selected(is_scalar($selected) && (string) $selected === (string) $key)>{{ $text }}</option>
         @endforeach
     </select>
-    @error($name)
-        <p class="form-error" id="{{ $name }}-error">{{ $message }}</p>
-    @enderror
+    <x-ui.field-error :field="$name" />
 </div>

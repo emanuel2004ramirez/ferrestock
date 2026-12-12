@@ -24,8 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
 
-            if ($request->routeIs('purchases.*')) {
-                return back()->withInput()->withErrors(['purchase' => $exception->getMessage()]);
+            if ($request->routeIs('purchases.*', 'pos.*')) {
+                return back()->withInput()->withErrors([$request->routeIs('pos.*') ? 'pos' : 'purchase' => $exception->getMessage()]);
             }
 
             return null;

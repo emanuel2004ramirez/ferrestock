@@ -14,29 +14,72 @@
     <aside id="sidebar" class="fixed start-0 top-0 z-40 h-dvh w-64 -translate-x-full overflow-y-auto border-e border-zinc-200 bg-zinc-50 transition-transform lg:translate-x-0 dark:border-zinc-700 dark:bg-zinc-900" aria-label="Menú lateral" tabindex="-1">
         <x-ui.brand />
 
+        @php
+            $catalogLink = fn (string $slug): array => [
+                'label' => \App\Http\Controllers\CatalogController::MODULES[$slug][1],
+                'url' => route('catalogs.index', $slug),
+                'active' => request()->route('catalog') === $slug,
+            ];
+            $isAdmin = $user->role === 'admin';
+            $canStock = in_array($user->role, ['admin', 'warehouse'], true);
+
+            $operations = [];
+            $catalogs = [];
+            $partners = [];
+            $settings = [];
+
+            if ($user->active) {
+                if (in_array($user->role, ['admin', 'cashier'], true)) {
+                    $operations[] = ['label' => 'Punto de venta', 'url' => route('pos.index'), 'active' => request()->routeIs('pos.*')];
+                }
+                if ($canStock) {
+                    $operations[] = ['label' => 'Compras', 'url' => route('purchases.index'), 'active' => request()->routeIs('purchases.*')];
+                }
+                $operations[] = ['label' => 'Inventario', 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*')];
+
+                foreach (['productos', 'presentaciones', 'categorias', 'marcas', 'unidades'] as $slug) {
+                    $catalogs[] = $catalogLink($slug);
+                }
+
+                if ($user->role !== 'warehouse') {
+                    $partners[] = $catalogLink('clientes');
+                }
+                if ($isAdmin) {
+                    $partners[] = $catalogLink('proveedores');
+                    $partners[] = $catalogLink('producto-proveedor');
+                }
+
+                $settings[] = $catalogLink('ubicaciones');
+            }
+
+            if (auth()->user()->can('manage-users')) {
+                $settings[] = ['label' => 'Usuarios', 'url' => route('users.index'), 'active' => request()->routeIs('users.*')];
+            }
+
+            $groups = array_filter([
+                'Operaciones' => $operations,
+                'Catálogos' => $catalogs,
+                'Terceros' => $partners,
+                'Configuración' => $settings,
+            ]);
+        @endphp
+
         <nav class="workspace-nav" aria-label="Navegación de {{ $roleLabel }}">
             <p>{{ $roleLabel }}</p>
             <a href="{{ route('inicio') }}" @if (request()->routeIs('inicio')) aria-current="page" @endif>
                 Inicio
             </a>
-            @can('manage-users')
-                <a href="{{ route('users.index') }}" @if (request()->routeIs('users.*')) aria-current="page" @endif>
-                    Usuarios
-                </a>
-            @endcan
-            @if ($user->active)
-                @if(in_array($user->role, ['admin','warehouse'], true))
-                    <a href="{{ route('purchases.index') }}" @if(request()->routeIs('purchases.*')) aria-current="page" @endif>Compras</a>
-                @endif
-                <a href="{{ route('inventory.index') }}" @if(request()->routeIs('inventory.*')) aria-current="page" @endif>Inventario</a>
-                @foreach (\App\Http\Controllers\CatalogController::MODULES as $slug => [, $label])
-                    @continue($user->role !== 'admin' && in_array($slug, ['proveedores', 'producto-proveedor'], true))
-                    @continue($user->role === 'warehouse' && $slug === 'clientes')
-                    <a href="{{ route('catalogs.index', $slug) }}" @if (request()->route('catalog') === $slug) aria-current="page" @endif>
-                        {{ $label }}
-                    </a>
-                @endforeach
-            @endif
+
+            @foreach ($groups as $heading => $links)
+                <details class="nav-group" @if (collect($links)->contains('active', true)) open @endif>
+                    <summary>{{ $heading }}</summary>
+                    <div class="nav-group-links">
+                        @foreach ($links as $link)
+                            <a href="{{ $link['url'] }}" @if ($link['active']) aria-current="page" @endif>{{ $link['label'] }}</a>
+                        @endforeach
+                    </div>
+                </details>
+            @endforeach
         </nav>
     </aside>
 
