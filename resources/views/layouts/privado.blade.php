@@ -1,0 +1,72 @@
+@php
+    $roleLabel = \App\Models\User::ROLES[$user->role] ?? 'Sin rol asignado';
+@endphp
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    @include('layouts.partials.head')
+    <title>@yield('title') · FerreStock</title>
+    @stack('styles')
+</head>
+<body class="min-h-screen bg-white text-zinc-900 antialiased dark:bg-zinc-800 dark:text-zinc-200">
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    <aside id="sidebar" class="fixed start-0 top-0 z-40 h-dvh w-64 -translate-x-full overflow-y-auto border-e border-zinc-200 bg-zinc-50 transition-transform lg:translate-x-0 dark:border-zinc-700 dark:bg-zinc-900" aria-label="Menú lateral" tabindex="-1">
+        <x-ui.brand />
+
+        <nav class="workspace-nav" aria-label="Navegación de {{ $roleLabel }}">
+            <p>{{ $roleLabel }}</p>
+            <a href="{{ route('inicio') }}" @if (request()->routeIs('inicio')) aria-current="page" @endif>
+                Inicio
+            </a>
+            @can('manage-users')
+                <a href="{{ route('users.index') }}" @if (request()->routeIs('users.*')) aria-current="page" @endif>
+                    Usuarios
+                </a>
+            @endcan
+            @if ($user->active)
+                @foreach (\App\Http\Controllers\CatalogController::MODULES as $slug => [, $label])
+                    @continue($user->role !== 'admin' && in_array($slug, ['proveedores', 'producto-proveedor'], true))
+                    @continue($user->role === 'warehouse' && $slug === 'clientes')
+                    <a href="{{ route('catalogs.index', $slug) }}" @if (request()->route('catalog') === $slug) aria-current="page" @endif>
+                        {{ $label }}
+                    </a>
+                @endforeach
+            @endif
+        </nav>
+    </aside>
+
+    <div class="lg:ps-64">
+    <header class="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-4 dark:border-zinc-700 dark:bg-zinc-900" aria-label="Sesión">
+        <button type="button" class="inline-flex size-10 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-200/60 lg:hidden dark:text-zinc-300 dark:hover:bg-zinc-800" data-drawer-target="sidebar" data-drawer-toggle="sidebar" aria-controls="sidebar">
+            <span class="sr-only">Abrir menú</span>
+            <svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <span class="flex-1"></span>
+        <details class="session-menu">
+            <summary class="session-name">{{ $user->name }}</summary>
+            <div class="session-dropdown">
+                <x-ui.theme-picker />
+                <x-ui.form :action="route('logout')" class="session-form">
+                    <button type="submit" class="button button--secondary">Cerrar sesión</button>
+                </x-ui.form>
+            </div>
+        </details>
+    </header>
+
+    <main class="workspace-content mx-auto max-w-7xl p-4 focus:outline-none sm:p-6" id="contenido" tabindex="-1">
+        @if (session()->has('status'))
+            <x-ui.alert>{{ session('status') }}</x-ui.alert>
+        @endif
+
+        @if (session()->has('error'))
+            <x-ui.alert variant="error">{{ session('error') }}</x-ui.alert>
+        @endif
+
+        @yield('content')
+    </main>
+</div>
+
+    @stack('scripts')
+</body>
+</html>

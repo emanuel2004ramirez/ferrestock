@@ -1,0 +1,524 @@
+@import 'tailwindcss';
+@import '../../public/ferrestock-theme.css';
+@import 'flowbite/src/themes/default';
+
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+@plugin 'flowbite/plugin';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../../node_modules/flowbite/**/*.js';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Instrument Sans', 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+/* Colores de marca: los valores viven en public/ferrestock-theme.css. */
+@theme inline {
+    --color-primary: var(--fs-primary);
+    --color-primary-hover: var(--fs-primary-hover);
+    --color-dark: var(--fs-dark);
+    --color-canvas: var(--fs-canvas);
+    --color-surface: var(--fs-surface);
+    --color-chrome: var(--fs-chrome);
+    --color-ink: var(--fs-ink);
+    --color-muted: var(--fs-muted);
+    --color-line: var(--fs-line);
+    --color-success: var(--fs-success);
+    --color-warning: var(--fs-warning);
+    --color-danger: var(--fs-danger);
+    --color-info: var(--fs-info);
+    --color-accent: var(--fs-primary);
+    --color-accent-hover: var(--fs-primary-hover);
+    --color-accent-foreground: var(--fs-accent-ink);
+}
+
+/* Igual que poa: la escala zinc usa los grises neutral de Tailwind. */
+@theme inline {
+    --color-zinc-50: var(--color-neutral-50);
+    --color-zinc-100: var(--color-neutral-100);
+    --color-zinc-200: var(--color-neutral-200);
+    --color-zinc-300: var(--color-neutral-300);
+    --color-zinc-400: var(--color-neutral-400);
+    --color-zinc-500: var(--color-neutral-500);
+    --color-zinc-600: var(--color-neutral-600);
+    --color-zinc-700: var(--color-neutral-700);
+    --color-zinc-800: var(--color-neutral-800);
+    --color-zinc-900: var(--color-neutral-900);
+    --color-zinc-950: var(--color-neutral-950);
+}
+
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-zinc-200, currentColor);
+    }
+
+    .dark *,
+    .dark ::after,
+    .dark ::before,
+    .dark ::backdrop,
+    .dark ::file-selector-button {
+        border-color: var(--color-zinc-700, currentColor);
+    }
+
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        @apply rounded-[10px] bg-zinc-300 hover:bg-zinc-400;
+    }
+
+    ::-webkit-scrollbar-track {
+        @apply rounded-[10px] bg-white;
+    }
+
+    .dark ::-webkit-scrollbar-thumb {
+        @apply bg-zinc-600;
+    }
+
+    .dark ::-webkit-scrollbar-track {
+        @apply bg-zinc-800;
+    }
+
+    :focus-visible {
+        outline-color: var(--fs-primary);
+    }
+
+    [x-cloak] {
+        display: none;
+    }
+}
+
+@layer utilities {
+    .scrollbar-hide {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    .scrollbar-hide::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/*
+ * Componentes con los nombres de clase que ya usan las vistas Blade de FerreStock.
+ * Los estilos son los de poa (botones, inputs, tablas, tarjetas, avisos).
+ */
+@layer components {
+    .skip-link {
+        @apply absolute -top-20 left-2 z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-accent-foreground focus:top-2;
+    }
+
+    /* Layout privado */
+    .workspace-brand {
+        @apply flex min-h-16 items-center gap-2 px-4 text-lg font-semibold text-zinc-900 dark:text-white;
+    }
+
+    .brand-mark {
+        @apply inline-flex size-8 items-center justify-center rounded-md bg-primary text-xs font-bold text-accent-foreground;
+    }
+
+    .workspace-nav {
+        @apply flex flex-col gap-1 px-3 pb-4;
+    }
+
+    .workspace-nav p {
+        @apply px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400;
+    }
+
+    .workspace-nav a {
+        @apply flex items-center rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white;
+    }
+
+    .workspace-nav a[aria-current='page'] {
+        @apply bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-white;
+    }
+
+    .workspace-content h1 {
+        @apply text-xl font-semibold text-zinc-800 dark:text-zinc-200;
+    }
+
+    .workspace-content a:not(.button) {
+        @apply text-zinc-800 underline decoration-zinc-400 underline-offset-4 hover:decoration-current dark:text-zinc-200 dark:decoration-zinc-500;
+    }
+
+    /* Tarjetas */
+    .content-card,
+    .account-panel,
+    .module-editor {
+        @apply rounded-lg bg-white p-4 shadow dark:bg-zinc-900 sm:p-6;
+    }
+
+    .account-panel h2 {
+        @apply mb-3 text-lg font-semibold text-zinc-800 dark:text-zinc-200;
+    }
+
+    .account-panel dl {
+        @apply divide-y divide-zinc-200 dark:divide-zinc-700;
+    }
+
+    .account-panel dl > div {
+        @apply grid gap-1 py-3 sm:grid-cols-3 sm:gap-4;
+    }
+
+    .account-panel dt {
+        @apply text-sm font-medium text-zinc-500 dark:text-zinc-400;
+    }
+
+    .account-panel dd {
+        @apply text-sm text-zinc-900 dark:text-zinc-200 sm:col-span-2;
+    }
+
+    .module-heading {
+        @apply mb-5 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center;
+    }
+
+    .module-heading h1,
+    .module-stack > p {
+        @apply m-0;
+    }
+
+    .module-stack {
+        @apply grid gap-4;
+    }
+
+    .module-editor {
+        @apply max-w-xl;
+    }
+
+    .inline-actions {
+        @apply flex flex-wrap items-center gap-3;
+    }
+
+    .form.filter-form {
+        @apply flex flex-wrap items-end gap-3;
+    }
+
+    .filter-form > .form-field {
+        @apply min-w-40 flex-1;
+    }
+
+    .list-status:empty {
+        @apply hidden;
+    }
+
+    .list-status {
+        @apply text-sm text-zinc-500 dark:text-zinc-400;
+    }
+
+    /* Botones */
+    .button {
+        @apply inline-flex items-center justify-center rounded-md border border-transparent bg-primary px-4 py-2 text-xs font-semibold uppercase tracking-widest text-accent-foreground transition duration-150 ease-in-out hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-white disabled:opacity-50 dark:focus:ring-offset-zinc-900;
+    }
+
+    .button--secondary {
+        @apply border-zinc-300 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700;
+    }
+
+    .action-link {
+        @apply no-underline;
+    }
+
+    /* Formularios */
+    .form {
+        @apply grid gap-4;
+    }
+
+    .form-field {
+        @apply grid gap-1;
+    }
+
+    .form-field label {
+        @apply block text-sm font-medium text-zinc-700 dark:text-zinc-300;
+    }
+
+    .form-input {
+        @apply block w-full rounded-md border-zinc-300 bg-white text-sm text-zinc-900 shadow-sm focus:border-zinc-500 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:focus:border-zinc-500 dark:focus:ring-zinc-500;
+    }
+
+    .form-input[aria-invalid='true'] {
+        @apply border-red-500;
+    }
+
+    .form-error {
+        @apply text-sm text-red-500;
+    }
+
+    .required-marker {
+        @apply ms-0.5 text-red-600 dark:text-red-400;
+    }
+
+    .search-field {
+        @apply relative;
+    }
+
+    .search-field::before {
+        content: '';
+        @apply pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 bg-zinc-500 dark:bg-zinc-400;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='black' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    .search-field input {
+        @apply ps-10;
+    }
+
+    .access-options {
+        @apply grid min-w-0 gap-1.5 rounded-md border border-zinc-200 p-2 dark:border-zinc-700;
+    }
+
+    .access-options legend {
+        @apply px-1.5 text-sm font-semibold text-zinc-800 dark:text-zinc-200;
+    }
+
+    .access-choice,
+    .access-toggle {
+        @apply flex min-h-11 cursor-pointer items-center gap-2.5 rounded px-2 py-1.5 text-sm text-zinc-800 dark:text-zinc-200;
+    }
+
+    .access-choice:has(:checked) {
+        @apply bg-zinc-100 dark:bg-zinc-800;
+    }
+
+    .access-choice input {
+        @apply size-4 text-primary focus:ring-primary;
+    }
+
+    .access-toggle {
+        @apply relative;
+    }
+
+    .access-toggle input {
+        @apply absolute size-px opacity-0;
+    }
+
+    .access-toggle-track {
+        @apply block h-6 w-11 rounded-full border border-zinc-400 bg-zinc-200 p-0.5 transition dark:border-zinc-500 dark:bg-zinc-800;
+    }
+
+    .access-toggle-track::before {
+        content: '';
+        @apply block size-4 rounded-full bg-zinc-600 transition dark:bg-zinc-300;
+    }
+
+    .access-toggle input:checked + .access-toggle-track {
+        @apply border-primary bg-primary;
+    }
+
+    .access-toggle input:checked + .access-toggle-track::before {
+        @apply translate-x-5 bg-accent-foreground;
+    }
+
+    .access-toggle input:focus-visible + .access-toggle-track {
+        @apply outline-2 outline-offset-2 outline-primary;
+    }
+
+    /* Avisos */
+    .notice {
+        @apply mb-4 rounded-lg border-s-4 border-info bg-info/10 px-4 py-3 text-sm text-zinc-800 dark:text-zinc-200;
+    }
+
+    .notice--success {
+        @apply border-success bg-success/10;
+    }
+
+    .notice--warning {
+        @apply border-warning bg-warning/10;
+    }
+
+    .notice--error {
+        @apply border-danger bg-danger/10;
+    }
+
+    /* Tablas */
+    .table-scroll {
+        @apply overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700;
+    }
+
+    .data-table {
+        @apply w-full divide-y divide-zinc-200 text-left text-sm dark:divide-zinc-700;
+    }
+
+    .data-table caption {
+        @apply sr-only;
+    }
+
+    .data-table thead {
+        @apply bg-zinc-50 dark:bg-zinc-800;
+    }
+
+    .data-table thead th {
+        @apply px-6 py-3 text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-300;
+    }
+
+    .data-table tbody {
+        @apply divide-y divide-zinc-200 bg-white dark:divide-zinc-700 dark:bg-zinc-900;
+    }
+
+    .data-table td,
+    .data-table tbody th {
+        @apply whitespace-nowrap px-6 py-3 text-zinc-700 dark:text-zinc-300;
+    }
+
+    .data-table tbody th {
+        @apply font-medium text-zinc-900 dark:text-white;
+    }
+
+    .empty-state {
+        @apply rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-600 dark:text-zinc-400;
+    }
+
+    .empty-title {
+        @apply font-medium text-zinc-700 dark:text-zinc-200;
+    }
+
+    .list-pagination {
+        @apply mt-3 flex items-center justify-between gap-3 text-sm text-zinc-600 dark:text-zinc-300;
+    }
+
+    /* Badges de stock */
+    .stock-badge {
+        @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium text-zinc-800 dark:text-zinc-100;
+        background: color-mix(in srgb, var(--stock-color) 15%, transparent);
+    }
+
+    .stock-badge::before {
+        content: '';
+        @apply size-2 rounded-full;
+        background: var(--stock-color);
+    }
+
+    .stock-badge--normal {
+        --stock-color: var(--fs-success);
+    }
+
+    .stock-badge--low {
+        --stock-color: var(--fs-warning);
+    }
+
+    .stock-badge--empty {
+        --stock-color: var(--fs-danger);
+    }
+
+    /* Menú de sesión y selector de tema */
+    .session-menu {
+        @apply relative;
+    }
+
+    .session-name {
+        @apply cursor-pointer rounded-md px-2 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-200/60 dark:text-zinc-200 dark:hover:bg-zinc-800;
+    }
+
+    .session-dropdown {
+        @apply absolute end-0 top-full z-20 mt-2 grid w-60 gap-3 rounded-lg border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900;
+    }
+
+    .theme-picker {
+        @apply m-0 min-w-0 border-0 p-0;
+    }
+
+    .theme-picker legend {
+        @apply mb-1.5 text-sm text-zinc-600 dark:text-zinc-300;
+    }
+
+    .theme-segments {
+        @apply grid grid-cols-3 gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800;
+    }
+
+    .theme-segments label {
+        @apply relative cursor-pointer;
+    }
+
+    .theme-segments input {
+        @apply absolute size-px opacity-0;
+    }
+
+    .theme-segments label > span {
+        @apply block rounded-md px-1 py-1.5 text-center text-xs text-zinc-600 dark:text-zinc-300;
+    }
+
+    .theme-segments input:checked + span {
+        @apply bg-primary text-accent-foreground;
+    }
+
+    .theme-segments input:focus-visible + span {
+        @apply outline-2 -outline-offset-2 outline-primary;
+    }
+
+    /* Diálogo */
+    .ui-dialog {
+        @apply m-auto w-[min(36rem,calc(100%-2rem))] max-h-[calc(100%-2rem)] rounded-lg border border-zinc-200 bg-white p-4 text-zinc-900 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200;
+    }
+
+    .ui-dialog::backdrop {
+        @apply bg-black/60;
+    }
+
+    .ui-dialog > header {
+        @apply mb-4 flex items-center justify-between gap-4;
+    }
+
+    .ui-dialog > header h2 {
+        @apply text-lg font-semibold;
+    }
+
+    .ui-dialog [data-dialog-content] .module-editor {
+        @apply border-0 p-0 shadow-none;
+    }
+
+    /* Acceso (login) */
+    .guest-workspace h1 {
+        @apply text-xl font-semibold text-zinc-800 dark:text-zinc-200;
+    }
+
+    .guest-workspace .workspace-brand {
+        @apply min-h-0 px-0 pb-3;
+    }
+}
+
+/*
+ * Fuera de @layer: el plugin de formularios y Flowbite pintan los campos sin capa,
+ * así que estas reglas deben ir también sin capa para ganarles en modo oscuro.
+ */
+.form-input,
+input.form-input,
+select.form-input {
+    background-color: #fff;
+    color: var(--color-zinc-900);
+    border-color: var(--color-zinc-300);
+}
+
+.dark .form-input,
+.dark input.form-input,
+.dark select.form-input {
+    background-color: var(--color-zinc-900);
+    color: var(--color-zinc-200);
+    border-color: var(--color-zinc-700);
+}
+
+.dark .form-input::placeholder {
+    color: var(--color-zinc-500);
+}
+
+.dark select.form-input option {
+    background-color: var(--color-zinc-900);
+    color: var(--color-zinc-200);
+}
+
+.form-input:focus {
+    border-color: var(--color-zinc-500);
+    --tw-ring-color: var(--color-zinc-500);
+}
+
+.search-field input.form-input {
+    padding-inline-start: 2.5rem;
+}

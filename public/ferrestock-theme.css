@@ -1,0 +1,52 @@
+:root {
+    --fs-primary: var(--fs-zinc-700);
+    --fs-primary-hover: var(--fs-zinc-600);
+    --fs-dark: #1F2937;
+    --fs-canvas: #F3F4F6;
+    --fs-surface: #FFFFFF;
+    --fs-ink: #111827;
+    --fs-muted: #6B7280;
+    --fs-success: #16A34A;
+    --fs-warning: #EAB308;
+    --fs-danger: #DC2626;
+    --fs-info: #2563EB;
+    --fs-line: color-mix(in srgb, var(--fs-muted) 25%, var(--fs-surface));
+}
+
+/* Neutral surfaces shared by the workspace and sign-in form. */
+:root {
+    --fs-zinc-50: #fafafa;
+    --fs-zinc-200: #e5e5e5;
+    --fs-zinc-300: #d4d4d4;
+    --fs-zinc-500: #737373;
+    --fs-zinc-600: #525252;
+    --fs-zinc-700: #404040;
+    --fs-zinc-800: #262626;
+    --fs-zinc-900: #171717;
+    --fs-chrome: var(--fs-zinc-50);
+    --fs-canvas: var(--fs-surface);
+    --fs-line: var(--fs-zinc-200);
+    --fs-scroll-thumb: var(--fs-zinc-300);
+    --fs-field-border: var(--fs-zinc-300);
+    --fs-accent-ink: #FFFFFF;
+    --fs-validation: #ef4444;
+    --fs-shadow: 0 1px 3px rgb(0 0 0 / .12);
+}
+
+html.dark {
+    color-scheme: dark;
+    --fs-primary: var(--fs-zinc-300);
+    --fs-primary-hover: var(--fs-zinc-200);
+    --fs-accent-ink: var(--fs-zinc-900);
+    --fs-canvas: var(--fs-zinc-800);
+    --fs-chrome: var(--fs-zinc-900);
+    --fs-surface: var(--fs-zinc-900);
+    --fs-line: var(--fs-zinc-700);
+    --fs-ink: var(--fs-zinc-200);
+    --fs-muted: var(--fs-zinc-300);
+    --fs-scroll-thumb: var(--fs-zinc-600);
+    --fs-field-border: var(--fs-zinc-700);
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--fs-scroll-thumb) var(--fs-canvas); }
+
