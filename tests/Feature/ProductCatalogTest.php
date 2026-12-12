@@ -21,6 +21,8 @@ use App\Models\SaleLine;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProductCatalogTest extends TestCase
@@ -37,6 +39,48 @@ class ProductCatalogTest extends TestCase
         $this->actingAs($admin, 'web');
         $this->withToken($admin->createToken('Pruebas')->plainTextToken);
         $this->unit = app(Catalog::class)->save(Unit::class, ['code' => 'UN', 'name' => 'Unidad', 'fractional' => false]);
+    }
+
+    public function test_image_lifecycle_and_failed_replacement(): void
+    {
+        $disk = Storage::fake('product_images', ['url' => '/media']);
+        $url = '/api/catalogos/productos';
+        $id = $this->postJson($url, ['sku' => 'A', 'name' => 'Cable', 'unit_id' => $this->unit, 'price' => '10'])->assertCreated()->assertJsonPath('data.image_url', null)->json('data.id');
+        $file = fn () => UploadedFile::fake()->createWithContent('cable.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
+        $this->patchJson("$url/$id", ['image' => UploadedFile::fake()->createWithContent('x.png', 'not image')])->assertUnprocessable();
+        $this->patchJson("$url/$id", ['image' => $file()])->assertOk();
+        $old = Product::findOrFail($id)->image_path;
+        $disk->assertExists($old);
+        $this->patchJson("$url/$id", ['image' => $file(), 'price' => '-1'])->assertUnprocessable();
+        $this->assertSame([$old], $disk->allFiles());
+        $response = $this->patchJson("$url/$id", ['image' => $file()])->assertOk();
+        $new = Product::findOrFail($id)->image_path;
+        $response->assertJsonPath('data.image_url', $disk->url($new));
+        $disk->assertMissing($old);
+        $this->get($disk->url($new))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->deleteJson("$url/$id")->assertNoContent();
+        $disk->assertExists($new);
+        $this->postJson("$url/$id/restaurar")->assertOk()->assertJsonPath('data.image_url', $disk->url($new));
+        $disk->assertExists($new);
+    }
+
+    public function test_exact_scan_check_digits_and_uniqueness_in_trash(): void
+    {
+        $id = app(Catalog::class)->save(Product::class, ['sku' => 'P', 'name' => 'Producto', 'unit_id' => $this->unit, 'price' => '10']);
+        $url = '/api/catalogos/presentaciones';
+        $fields = ['product_id' => $id, 'code' => 'X', 'name' => 'Caja', 'factor' => 12, 'fractional' => false, 'barcode' => '0036000291452'];
+        $pack = $this->postJson($url, $fields)->assertCreated()->assertJsonPath('data.barcode', '0036000291452')->json('data.id');
+        $this->getJson("$url/barras/0036000291452")->assertOk()->assertJsonPath('data.unit_price', '120.00')->assertJsonPath('data.factor', '12.0000')->assertJsonPath('data.presentation_id', $pack);
+        $this->getJson("$url/barras/003600")->assertNotFound();
+        $this->patchJson("$url/$pack", ['barcode' => '0036000291453'])->assertUnprocessable();
+        $fields['code'] = 'Y';
+        $this->postJson($url, $fields)->assertUnprocessable();
+        $this->deleteJson("$url/$pack")->assertNoContent();
+        $this->postJson($url, $fields)->assertUnprocessable();
+        $this->getJson("$url/barras/0036000291452")->assertNotFound();
+        foreach (['96385074', '036000291452', 'FS-001'] as $barcode) {
+            $this->postJson($url, ['barcode' => $barcode, 'code' => $barcode] + $fields)->assertCreated();
+        }
     }
 
     public function test_product_search_filters_and_permanent_sku_across_trash(): void

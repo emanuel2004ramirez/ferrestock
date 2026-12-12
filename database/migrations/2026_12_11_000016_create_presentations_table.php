@@ -21,6 +21,7 @@ return new class extends Migration
             $table->boolean('fractional')->default(false);
             $table->boolean('active')->default(true);
             $table->unique(['product_id', 'code']);
+            $table->string('barcode', 64)->nullable()->unique();
             $table->integer('created_by');
             $table->integer('updated_by')->nullable();
             $table->integer('deleted_by')->nullable();

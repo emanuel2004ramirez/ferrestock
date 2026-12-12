@@ -86,10 +86,16 @@ class Catalog
                 RuleViolation::ensure(! $record->isDirty('kind'), 'El tipo de una ubicación existente es permanente.');
             }
             if ($model === Product::class) {
+                if (array_key_exists('image', $fields)) {
+                    ProductImage::replace($record, $fields['image']);
+                }
                 $record->price = Decimal::money($fields['price'] ?? $record->price);
                 RuleViolation::ensure(! $record->exists || ! $record->isDirty('unit_id'), 'La unidad base de un producto existente es permanente.');
             }
             if ($model === Presentation::class) {
+                if (array_key_exists('barcode', $fields)) {
+                    Barcode::assign($record, $fields['barcode']);
+                }
                 $record->factor = Decimal::quantity($fields['factor'] ?? $record->factor);
                 RuleViolation::ensure(! $record->exists || ! $record->isDirty('product_id'), 'Una presentación pertenece a un solo producto.');
             }

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\FerreStock\Actor;
+use App\FerreStock\BinService;
 use App\FerreStock\Catalog;
 use App\FerreStock\DispatchService;
 use App\FerreStock\Inventory;
@@ -64,11 +65,14 @@ class FerreStockDemoSeeder extends Seeder
                 $cement = $catalog->save(Product::class, ['sku' => 'DEMO-CEM', 'name' => 'Cemento gris', 'price' => '180', 'unit_id' => $bag,
                     'category_id' => $category, 'brand_id' => $brand]);
                 $hose = $catalog->save(Product::class, ['sku' => 'DEMO-MAN', 'name' => 'Manguera reforzada', 'price' => '28.50', 'unit_id' => $meter]);
-                $catalog->save(Presentation::class, ['product_id' => $hose, 'code' => 'ROLLO', 'name' => 'Rollo 25 m', 'factor' => '25', 'fractional' => false]);
+                $catalog->save(Presentation::class, ['product_id' => $hose, 'code' => 'ROLLO', 'barcode' => 'FS-DEMO-ROLLO', 'name' => 'Rollo 25 m', 'factor' => '25', 'fractional' => false]);
                 $catalog->save(ProductProvider::class, ['product_id' => $cement, 'provider_id' => $provider]);
 
                 $inventory->adjust($cement, $shop, 'initial', '15', 'Inventario inicial demo', 'demo.cement.shop');
                 $inventory->adjust($cement, $warehouse, 'initial', '80', 'Inventario inicial demo', 'demo.cement.wh');
+                $bins = app(BinService::class);
+                $bin = $bins->create($warehouse, ['aisle' => 'A', 'shelf' => '03', 'level' => '02', 'position' => '01']);
+                $bins->move($cement, $warehouse, null, $bin, '10', 'demo.bin');
                 $inventory->adjust($hose, $shop, 'initial', '24.50', 'Inventario inicial demo', 'demo.hose.shop');
                 $inventory->minimum($cement, $shop, '12');
 

@@ -9,7 +9,7 @@ class Presentation extends ModelBase
 {
     protected $table = 'presentations';
 
-    protected $fillable = ['product_id', 'code', 'name', 'factor', 'fractional', 'active'];
+    protected $fillable = ['product_id', 'code', 'name', 'barcode', 'factor', 'fractional', 'active'];
 
     protected const DELETABLE = true;
 

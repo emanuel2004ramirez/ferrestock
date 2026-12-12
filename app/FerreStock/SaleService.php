@@ -90,7 +90,7 @@ class SaleService
                 $quantity = $this->inventory->quantity($line->product_id, $value);
                 $sum = Decimal::add($sum, $quantity);
                 $dispatch = $this->dispatch->assign($sale, $line, $place->id, $quantity);
-                $dispatches[$dispatch->id] = ['reference' => $dispatch->reference, 'public_id' => $dispatch->public_id];
+                $dispatches[$dispatch->id] = ['queue_number' => $dispatch->queue_number, 'queue_date' => $dispatch->queue_date, 'location_id' => $location, 'reference' => $dispatch->reference, 'public_id' => $dispatch->public_id];
             }
             RuleViolation::ensure($sum === $line->base_quantity, 'La suma de reservas debe igualar lo vendido por línea.');
         }

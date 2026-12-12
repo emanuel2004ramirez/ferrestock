@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'product_disk' => env('PRODUCT_IMAGE_DISK', 'product_images'),
+    'product_image_kb' => (int) env('PRODUCT_IMAGE_MAX_KB', 5120),
 
     /*
     |--------------------------------------------------------------------------
@@ -29,6 +31,14 @@ return [
     */
 
     'disks' => [
+        'product_images' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/catalog'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/media',
+            'serve' => true,
+            'visibility' => 'public',
+            'throw' => true,
+        ],
 
         'local' => [
             'driver' => 'local',

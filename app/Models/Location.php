@@ -23,6 +23,11 @@ class Location extends ModelBase
         return $this->hasMany(LocationUser::class, 'location_id');
     }
 
+    public function storageBins(): HasMany
+    {
+        return $this->hasMany(StorageBin::class);
+    }
+
     public function stocks(): HasMany
     {
         return $this->hasMany(Stock::class, 'location_id');

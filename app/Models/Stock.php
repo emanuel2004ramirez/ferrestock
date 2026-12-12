@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Stock extends ModelBase
 {
@@ -13,6 +14,11 @@ class Stock extends ModelBase
     protected function casts(): array
     {
         return ['physical' => 'decimal:4', 'reserved' => 'decimal:4', 'damaged' => 'decimal:4', 'minimum' => 'decimal:4'];
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(BinAllocation::class);
     }
 
     public function product(): BelongsTo

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\FerreStock\ProductImage;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
@@ -17,6 +18,11 @@ class Product extends ModelBase
     protected function casts(): array
     {
         return ['price' => 'decimal:2', 'active' => 'boolean'];
+    }
+
+    public function imageUrl(): ?string
+    {
+        return ProductImage::url($this->image_path);
     }
 
     public function unit(): BelongsTo

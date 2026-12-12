@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\FerreStock\Actor;
 use App\FerreStock\Catalog;
+use App\FerreStock\LinePricing;
 use App\FerreStock\Queries;
 use App\FerreStock\RuleViolation;
 use App\Http\Requests\SaveCatalogRequest;
@@ -38,6 +39,11 @@ class CatalogController extends Controller
     ];
 
     public function __construct(private Catalog $service, private Actor $actor) {}
+
+    public function scan(string $barcode, LinePricing $pricing): array
+    {
+        return ['data' => $this->mutate(fn () => $pricing->scan($barcode))];
+    }
 
     public function index(Request $request, string $catalog, Queries $queries): mixed
     {

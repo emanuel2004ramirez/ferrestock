@@ -2,6 +2,7 @@
 
 namespace App\FerreStock;
 
+use App\Events\PickupChanged;
 use App\Models\Delivery;
 use App\Models\DeliveryLine;
 use App\Models\Dispatch;
@@ -39,6 +40,7 @@ class DispatchService
                 ? ['prepared_by' => $user->id, 'prepared_at' => now()]
                 : ['ready_at' => now()];
             $dispatch->update(['status' => $next] + $attributes);
+            $this->notify($dispatch);
         });
     }
 
@@ -65,6 +67,9 @@ class DispatchService
                 $reservation->update(['consumed' => Decimal::add($reservation->consumed, $quantity)]);
                 $line->update(['delivered' => Decimal::add($line->delivered, $quantity)]);
             }
+            if ($dispatch->qr_token_hash && ! $dispatch->qr_revoked_at) {
+                $dispatch->update(['qr_revoked_at' => now()]);
+            }
             $this->refreshStatus($dispatch);
             $this->actor->audit($dispatch->getTable(), $id, 'delivered_items', metadata: ['delivery_id' => $delivery->id]);
 
@@ -80,13 +85,18 @@ class DispatchService
             ->whereIn('status', ['pending', 'preparing', 'ready'])->first();
         if ($dispatch?->status === 'ready') {
             $dispatch->update(['status' => 'preparing', 'ready_at' => null]);
+            $this->notify($dispatch);
         }
         if (! $dispatch) {
+            $day = now('America/Tegucigalpa')->toDateString();
+            $last = Dispatch::withTrashed()->where(['location_id' => $location, 'queue_date' => $day])->orderByDesc('queue_number')->lockForUpdate()->value('queue_number');
             $public = bin2hex(random_bytes(24));
             $dispatch = Dispatch::create([
                 'sale_id' => $sale->id, 'location_id' => $location, 'status' => 'pending',
+                'queue_date' => $day, 'queue_number' => ($last ?? 0) + 1,
                 'reference' => 'RET-'.strtoupper(bin2hex(random_bytes(8))), 'public_id' => $public,
             ]);
+            $this->notify($dispatch);
         }
         $reservation = Reservation::create([
             'sale_line_id' => $line->id, 'product_id' => $line->product_id, 'location_id' => $location, 'quantity' => $quantity,
@@ -119,9 +129,19 @@ class DispatchService
             $delivered = Decimal::add($delivered, $line->reservation->consumed);
         }
         if (bccomp($available, '0', 4) === 0) {
-            $dispatch->update(['status' => bccomp($delivered, '0', 4) > 0 ? 'delivered' : 'cancelled']);
+            $dispatch->update(['closed_at' => now(), 'qr_revoked_at' => $dispatch->qr_revoked_at ?? ($dispatch->qr_token_hash ? now() : null), 'status' => bccomp($delivered, '0', 4) > 0 ? 'delivered' : 'cancelled']);
         } elseif (bccomp($delivered, '0', 4) > 0) {
             $dispatch->update(['status' => 'partial']);
+        }
+        if ($dispatch->wasChanged('status')) {
+            $this->notify($dispatch);
+        }
+    }
+
+    private function notify(Dispatch $dispatch): void
+    {
+        if ($dispatch->queue_number !== null) {
+            event(new PickupChanged($dispatch->queue_number, $dispatch->status, $dispatch->location->name));
         }
     }
 

@@ -7,6 +7,10 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Ampliación de inventario y entregas
+
+Consulta el [informe de arquitectura, esquema y pruebas](docs/FerreStock-entregas.md) antes de integrar el POS y los despachos. Los ejemplos de API están en la [colección Postman](docs/postman/FerreStock-auth.postman_collection.json). Las instalaciones nuevas crean las columnas directamente en sus tablas originales.
+
 ## Base ISC305 de FerreStock
 
 FerreStock usa Laravel 13, Blade y Sanctum. Las dependencias instaladas requieren PHP 8.4.1 o superior. En Windows, antepone la carpeta de esa versión al PATH de la sesión para que Composer y Artisan usen el mismo PHP. Habilita `pdo_mysql` para el proyecto y `pdo_sqlite` para las pruebas.

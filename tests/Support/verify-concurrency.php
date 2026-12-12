@@ -2,6 +2,7 @@
 
 use App\FerreStock\Actor;
 use App\FerreStock\Catalog;
+use App\FerreStock\DispatchQr;
 use App\FerreStock\DispatchService;
 use App\FerreStock\Inventory;
 use App\FerreStock\RuleViolation;
@@ -29,8 +30,11 @@ function checkRace(bool $condition, string $message): void
     }
 }
 
-checkRace(app()->environment('testing') && in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
-    && str_ends_with(DB::connection()->getDatabaseName(), '_test'), 'Se requiere APP_ENV=testing y una base InnoDB aislada terminada en _test.');
+$sqlite = config('database.default') === 'sqlite';
+if ($sqlite) {
+    config(['database.connections.sqlite.transaction_mode' => 'IMMEDIATE', 'database.connections.sqlite.busy_timeout' => 20000]);
+}
+checkRace(app()->environment('testing') && ($sqlite ? str_ends_with(DB::connection()->getDatabaseName(), '_test.sqlite') : (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) && str_ends_with(DB::connection()->getDatabaseName(), '_test'))), 'Usa una base aislada de pruebas.');
 
 if (isset($argv[1])) {
     [$mode, $actorId, $documentId, $lineId, $location, $key] = array_slice($argv, 1);
@@ -42,6 +46,8 @@ if (isset($argv[1])) {
             if ($mode === 'sale') {
                 app(SaleService::class)->confirm((int) $documentId, [$lineId => [$location => 1]],
                     [['method' => 'cash', 'applied' => '1.00']], $key);
+            } elseif ($mode === 'qr') {
+                app(DispatchQr::class)->confirm($documentId, [$lineId => 1], $key);
             } else {
                 app(DispatchService::class)->deliver((int) $documentId, [$lineId => 1], $key);
             }
@@ -53,7 +59,7 @@ if (isset($argv[1])) {
     }
 }
 
-function race(array $commands, string $expectedRejection): void
+function race(array $commands, ?string $expectedRejection): void
 {
     $processes = [];
     DB::beginTransaction();
@@ -73,11 +79,11 @@ function race(array $commands, string $expectedRejection): void
     foreach ($processes as $process) {
         $codes[] = $process->wait();
         if ($process->getExitCode() === 2) {
-            checkRace(str_contains($process->getOutput(), $expectedRejection), 'El rechazo no correspondió a la regla de negocio esperada.');
+            checkRace($expectedRejection !== null && str_contains($process->getOutput(), $expectedRejection), 'El rechazo no correspondió a la regla de negocio esperada.');
         }
     }
     sort($codes);
-    checkRace($codes === [0, 2], 'Se esperaba una operación aplicada y otra rechazada.');
+    checkRace($codes === ($expectedRejection === null ? [0, 0] : [0, 2]), 'Resultado inesperado de las operaciones concurrentes. '.json_encode($codes));
 }
 
 $run = bin2hex(random_bytes(5));
@@ -122,3 +128,29 @@ $balance = app(Inventory::class)->balance($product, $location);
 checkRace($dispatch->deliveries()->count() === 1 && $balance->physical === '0.0000' && $balance->reserved === '0.0000',
     'Se esperaba una sola salida y el saldo final en cero.');
 fwrite(STDOUT, "Concurrencia verificada: un cobro y una entrega sobre la última unidad.\n");
+
+$commands = app(Actor::class)->as($admin, 'console', function () use ($drafts, $location, $product, $run, $cashiers) {
+    app(Inventory::class)->adjust($product, $location, 'count', 2, 'Prueba de turnos', 'count-'.$run);
+    $commands = [];
+    foreach ($cashiers as $cashier) {
+        $id = app(SaleService::class)->draft($drafts[0]->customer_id, [['product_id' => $product, 'quantity' => 1]]);
+        $commands[] = ['sale', $cashier->id, $id, Sale::findOrFail($id)->saleLines()->sole()->id, $location, 'queue-'.$run];
+    }
+
+    return $commands;
+});
+race($commands, null);
+$turns = Dispatch::whereIn('sale_id', array_column($commands, 2))->get();
+checkRace($turns->count() === 2 && $turns->pluck('queue_number')->unique()->count() === 2, 'Dos ventas simultáneas deben tener turnos distintos.');
+$target = $turns->first();
+$token = app(Actor::class)->as($admin, 'console', function () use ($target) {
+    app(DispatchService::class)->start($target->id);
+    app(DispatchService::class)->ready($target->id);
+
+    return app(DispatchQr::class)->issue($target->id);
+});
+$detail = $target->dispatchLines()->sole()->id;
+race([['qr', $admin->id, $token, $detail, $location, 'one'], ['qr', $admin->id, $token, $detail, $location, 'two']], 'revocado');
+$stock = app(Inventory::class)->balance($product, $location);
+checkRace($target->deliveries()->count() === 1 && $stock->physical === '1.0000' && $stock->reserved === '1.0000', 'El QR debe provocar una sola salida.');
+fwrite(STDOUT, "Turnos concurrentes distintos y una sola entrega por QR.\n");

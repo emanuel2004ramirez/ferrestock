@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\FerreStock\ProductImage;
 use App\Models\Customer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -34,6 +35,7 @@ class SaveCatalogRequest extends FormRequest
             'clientes' => $contact + ['kind' => [$requiredOnCreate, Rule::in(array_keys(Customer::KINDS))]],
             'proveedores' => $contact,
             'productos' => [
+                'image' => ProductImage::rules(),
                 'unit_id' => [$requiredOnCreate, 'integer', 'min:1'],
                 'category_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
                 'brand_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
@@ -41,6 +43,7 @@ class SaveCatalogRequest extends FormRequest
                 'description' => ['sometimes', 'nullable', 'string', 'max:4000'],
             ],
             'presentaciones' => [
+                'barcode' => ['sometimes', 'nullable', 'string', 'max:64'],
                 'product_id' => [$requiredOnCreate, 'integer', 'min:1'],
                 'factor' => [$requiredOnCreate, 'filled'],
                 'fractional' => [$requiredOnCreate, 'boolean'],

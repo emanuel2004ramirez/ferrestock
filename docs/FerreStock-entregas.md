@@ -1,0 +1,105 @@
+# FerreStock · Inventario y entregas
+
+**Informe técnico · 12 de diciembre de 2026**
+PHP 8.5.13, Laravel 13.46, Sanctum 4.5 y PHPUnit 12.5.48. El código está implementado y probado en SQLite. El esquema consolidado requiere una base nueva para reproducirse íntegramente.
+
+## Arquitectura y alcance
+
+Ya existían los catálogos compartidos por Blade y API, SKU permanente, asignación de operadores, existencias por tienda o bodega, movimientos, reservas, compras, cotizaciones, ventas, devoluciones, traslados y entregas parciales. DispatchService agrupaba reservas por punto y generaba referencia y public_id. La referencia se mantiene. El nuevo turno identifica al cliente en la fila y el QR acredita la presentación del ticket ante un operador autorizado.
+
+Las escrituras pasan por Operation, que abre una transacción y bloquea operation_mutex antes de autorizar con Actor. ModelBase exige ese contexto, registra responsables y alimenta audit_logs. Esta decisión conserva la serialización existente. El bloqueo global puede limitar el rendimiento a alto volumen. Mantenerlo hasta medir la contención y diseñar un orden de bloqueo por saldo y documento.
+
+## Esquema consolidado
+
+| Tabla | Cambios y motivo |
+| --- | --- |
+| products | image_path VARCHAR(255) opcional. La URL se calcula según el disco. |
+| presentations | barcode VARCHAR(64) opcional con UNIQUE global para búsqueda exacta y protección en papelera. |
+| storage_bins, nueva | id, location_id, code VARCHAR(67), aisle, shelf, level y position de hasta 16 caracteres. UNIQUE(location_id, code) permite repetir coordenadas en puntos diferentes. |
+| bin_allocations, nueva | id, stock_id, storage_bin_id, quantity DECIMAL(18,4) sin signo. UNIQUE(stock_id, storage_bin_id) evita pares repetidos y permite consultar el desglose por saldo. |
+| dispatches | queue_date DATE, queue_number INT sin signo y closed_at DATETIME. UNIQUE(location_id, queue_date, queue_number) sirve para numerar y ordenar cada fila diaria. |
+| dispatches | qr_token_hash CHAR(64) único para validar por igualdad, qr_expires_at y qr_revoked_at DATETIME. |
+
+Las columnas añadidas a tablas existentes aceptan NULL. Los despachos históricos mantienen su referencia sin recibir turnos retroactivos. Cada tabla nueva incluye created_by, updated_by, deleted_by, created_at, updated_at y deleted_at. Las FK de negocio restringen el borrado físico. Una Location tiene muchas StorageBin. Un Stock representa un producto en un punto y puede distribuirse entre muchas StorageBin mediante BinAllocation. Cada asignación pertenece a un Stock y una StorageBin. La pertenencia al mismo punto y el límite agregado se validan en el servicio. Una escritura SQL directa podría omitirlos.
+
+## Contratos para próximos módulos
+
+### Productos y presentaciones
+
+- Catalog y SaveCatalogRequest reciben image por multipart. Para reemplazar, envía POST con _method=PATCH a /api/catalogos/productos/{id}. ProductImage valida contenido, extensión y tamaño. PRODUCT_IMAGE_MAX_KB vale 5120 de forma predeterminada. Formatos JPEG, PNG y WebP. El disco product_images sirve la carpeta storage/app/public/catalog bajo /media. Ajusta APP_URL al servidor local. CatalogResource devuelve image_url o null.
+- Cada archivo tiene nombre aleatorio. La aplicación borra el archivo nuevo si la transacción revierte y retira el anterior tras confirmar. La papelera mantiene el archivo. Un fallo del almacenamiento tras confirmar queda registrado y puede requerir limpieza. Para usar PRODUCT_IMAGE_DISK=s3 habrá que instalar el adaptador correspondiente, configurar acceso de lectura y copiar los objetos conservando las rutas. S3 queda sin probar.
+- Envía barcode como texto en el catálogo de presentaciones. Barcode normaliza a mayúsculas y valida el dígito de control en números de 8, 12 y 13 dígitos. Para internos usa letras, números, guion, punto o guion bajo y empieza por letra o número. Barcode::internal propone un valor FS- aleatorio. Catalog valida la unicidad al guardarlo.
+- GET /api/catalogos/presentaciones/barras/{barcode} devuelve la línea calculada para una presentación activa. El POS podrá capturar el valor del teclado hasta Enter y usar product_id, presentation_id, factor y unit_price. Para cambiar cantidades, recalcular mediante LinePricing.
+
+### Medidas y existencias
+
+Decimal y LinePricing siguen operando con BCMath. Enviar enteros o cadenas decimales. Cantidad y factor se almacenan con cuatro decimales. La multiplicación se calcula con ocho y se rechaza si no cabe exactamente en cuatro. Se validan tanto la divisibilidad de la presentación como la de la unidad base. La presentación debe pertenecer al producto. Por ejemplo, si la base es metro, un centímetro usa factor 0.0100. El catálogo debe definir equivalencias correctas. No hay inferencia automática de dimensiones físicas.
+
+Los importes usan dos decimales. Para precios y brutos positivos, se suma 0.005 y se trunca a centavos antes de descontar. Los documentos conservan precio, factor, cantidad y etiqueta originales. Dos cajas de doce reservan 24 unidades aunque cambie el catálogo.
+
+BinService usa cantidades base. El administrador crea posiciones con POST /api/ubicaciones/{location}/posiciones. El operador asignado o administrador puede consultar GET /api/ubicaciones/{location}/productos/{product}/posiciones y ejecutar POST en el mismo prefijo terminado en /mover. Enviar from, to, quantity y una key por operación. Un extremo nulo representa el saldo sin ubicar. Un traslado entre bodegas debe usar TransferService.
+
+- Saldo sin ubicar = physical menos la suma de asignaciones. La disponibilidad sigue siendo physical menos reserved menos damaged. El desglose describe existencias físicas e incluye material reservado o dañado.
+- Las entradas quedan sin ubicar. Las salidas consumen posiciones por antigüedad de la asignación y luego saldo sin ubicar. Inventory::apply aplica esa regla para toda disminución física. El bodeguero debe seguir ese orden. Queda pendiente capturar una posición específica al retirar, diferenciar dañados por posición y conciliar diferencias físicas.
+- Las fábricas producen atributos para combinar con padres reales mediante los servicios. FerreStockDemoSeeder incorpora una posición y un código para instalaciones demo nuevas. El guardado repetido omite escenarios ya sembrados. No se sembraron datos en desarrollo.
+
+### Turnos y QR
+
+SaleService devuelve punto, fecha y número por despacho. DispatchService asigna el siguiente número bajo bloqueo con la fecha de America/Tegucigalpa. Cada punto empieza en 1 por día. El flujo es pending → preparing → ready → partial o delivered. Las parciales admiten más entregas. Si se libera todo sin entregar, el despacho pasa a cancelled. Si ya hubo entrega y se cancela el resto, conserva delivered. La reasignación puede exigir preparar de nuevo. Las horas y actores se conservan en dispatches, deliveries y audit_logs.
+
+GET /api/turnos/{location} es público y limitado. Devuelve únicamente number, status y location para turnos activos del día. Los pendientes de días anteriores siguen en la consulta interna. PickupChanged usa ShouldDispatchAfterCommit. La pantalla futura debe actualizar la consulta al recibir el evento. No se instaló Reverb.
+
+Las demás rutas nuevas requieren Sanctum. El cuerpo del futuro QR contiene exclusivamente 32 bytes aleatorios codificados en hexadecimal. DispatchQr guarda SHA-256 y establece 24 horas de vigencia. Usar HTTPS y evitar registrar los cuerpos con tokens.
+
+| Operación | Contrato |
+| --- | --- |
+| Emitir o renovar | POST /api/despachos/{id}/qr. Administración, caja u operador asignado. Devuelve el token una vez e invalida el anterior. |
+| Revocar | DELETE /api/despachos/{id}/qr. Administración u operador asignado. |
+| Revisar | POST /api/despachos/qr/validar con token. Solo administración u operador asignado. Devuelve líneas y cantidades pendientes sin realizar una entrega. |
+| Confirmar | POST /api/despachos/qr/confirmar con token, key y quantities indexadas por ID de línea del despacho, expresadas en unidades base. |
+
+La confirmación bloquea el despacho y delega en DispatchService::deliver. Registra quién entregó y cuándo, actualiza reservas e inventario y revoca el token. Una entrega parcial requiere emitir otro QR para el saldo. El flujo manual existente sigue disponible. La colección Postman incluye 11 solicitudes nuevas y variables sin secretos. No se ejecutó con el cliente Postman.
+
+## Evidencia y límites
+
+- PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.
+- Antes de la consolidación se aplicaron las seis migraciones en un archivo SQLite temporal. La prueba de procesos concurrentes con transacciones IMMEDIATE comprobó exclusión de la última unidad, una única entrega manual, números distintos para dos ventas y una sola confirmación por QR. SQLite y los bloqueos de InnoDB tienen semánticas diferentes.
+- 27 rutas API registradas. Pint pasó tras formatear copias temporales y volver a verificar los archivos del proyecto. Se validó el JSON de la colección.
+- MySQL 8.0.44, ferrestock_db, InnoDB, utf8mb4_unicode_ci. Se consultó el esquema y se verificaron 45 migraciones registradas. Las cinco migraciones antiguas separadas de infraestructura tienen guardas shouldRun y sus tablas ya existen. Se revisó la generación de SQL sin ejecutarlo con la gramática de MySQL y versión 8.0.44. Docker denegó acceso desde la terminal y Artisan agotó el tiempo de conexión a 127.0.0.1 en el puerto 3306. El acceso de lectura disponible no permite aplicar DDL.
+- Pendientes de interfaz y API ampliada quedan el POS, impresión y escaneo, formularios visuales, pantalla de turnos, transmisión en vivo, administración completa de posiciones y endpoints generales de preparación de despachos. Se conservó el diseño y no se añadieron dependencias.
+
+### Verificación pendiente en MySQL
+
+En una sesión PowerShell independiente, usar una base **exclusiva y desechable** llamada ferrestock_test, con la misma configuración de conexión y sin DB_URL que la sustituya. Las pruebas de Laravel reconstruyen la base de pruebas. Comprobar el nombre efectivo antes de ejecutarlas.
+
+```powershell
+$env:APP_ENV='testing'
+$env:DB_CONNECTION='mysql'
+$env:DB_DATABASE='ferrestock_test'
+php artisan migrate --no-interaction
+php vendor/bin/phpunit
+php tests/Support/verify-concurrency.php
+```
+
+Una base existente conserva el esquema aplicado anteriormente. Para verificar la versión consolidada, utiliza una base nueva.
+
+## Commits sugeridos
+
+Los comandos agrupan los archivos modificados. Revisar cada selección con git diff --cached antes de confirmar. No se crearon commits.
+
+```powershell
+git add app/FerreStock/Barcode.php app/FerreStock/ProductImage.php app/FerreStock/Catalog.php app/FerreStock/LinePricing.php app/Models/Product.php app/Models/Presentation.php app/Http/Controllers/CatalogController.php app/Http/Requests/SaveCatalogRequest.php app/Http/Resources/CatalogResource.php config/filesystems.php database/migrations/2026_12_11_000009* database/migrations/2026_12_11_000016*
+git commit -m "Incorporar imágenes de productos y códigos de barras por presentación"
+
+git add app/FerreStock/BinService.php app/FerreStock/Inventory.php app/Models/BinAllocation.php app/Models/StorageBin.php app/Models/Stock.php app/Models/Location.php database/factories/BinAllocationFactory.php database/factories/StorageBinFactory.php database/migrations/2026_12_12_160336* database/migrations/2026_12_12_160337* database/seeders/FerreStockDemoSeeder.php tests/Feature/FerreStockTest.php
+git commit -m "Distribuir existencias entre posiciones de bodega y verificar medidas"
+
+git add app/Events/PickupChanged.php app/FerreStock/DispatchQr.php app/FerreStock/DispatchService.php app/FerreStock/Queries.php app/FerreStock/SaleService.php app/Models/Dispatch.php database/migrations/2026_12_11_000022* tests/Support/verify-concurrency.php
+git commit -m "Numerar turnos por punto y validar entregas mediante QR"
+
+git add app/Http/Controllers/Api/PickupController.php app/Http/Requests/PickupRequest.php bootstrap/app.php routes/api.php tests/Feature/PickupApiTest.php tests/Feature/ProductCatalogTest.php docs/postman/FerreStock-auth.postman_collection.json
+git commit -m "Exponer y probar consultas de catálogo, posiciones y entregas"
+
+git add README.md docs/FerreStock-entregas.md
+git commit -m "Documentar arquitectura, esquema y verificación de entregas"
+```

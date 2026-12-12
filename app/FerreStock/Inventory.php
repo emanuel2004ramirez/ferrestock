@@ -45,6 +45,9 @@ class Inventory
             $balance->$field = Decimal::parse($updated);
         }
         RuleViolation::ensure(Decimal::atLeast(self::available($balance), '0'), 'Existencia disponible insuficiente en la ubicación.');
+        if (bccomp($physical, '0', 4) < 0) {
+            BinService::withdraw($balance, Decimal::sub('0', $physical));
+        }
         $balance->save();
         Movement::create([
             'product_id' => $product, 'location_id' => $location, 'quantity' => $quantity, 'kind' => $kind,

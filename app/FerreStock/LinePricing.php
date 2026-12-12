@@ -9,6 +9,14 @@ use App\Models\Unit;
 
 class LinePricing
 {
+    public function scan(string $barcode): array
+    {
+        app(Actor::class)->authorize(['admin', 'cashier', 'warehouse']);
+        $pack = Presentation::where('barcode', Barcode::normalize($barcode))->where('active', true)->firstOrFail();
+
+        return $this->build(['product_id' => $pack->product_id, 'presentation_id' => $pack->id, 'quantity' => 1]) + ['barcode' => $pack->barcode];
+    }
+
     public function build(array $input, bool $purchase = false): array
     {
         $product = Catalog::active(Product::class, (int) ($input['product_id'] ?? 0));

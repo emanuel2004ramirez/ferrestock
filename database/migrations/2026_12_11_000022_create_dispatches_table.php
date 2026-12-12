@@ -25,6 +25,13 @@ return new class extends Migration
             $table->unique('public_id');
             $table->index(['location_id', 'status']);
             $table->index(['sale_id', 'location_id', 'status']);
+            $table->date('queue_date')->nullable();
+            $table->unsignedInteger('queue_number')->nullable();
+            $table->dateTime('closed_at')->nullable();
+            $table->unique(['location_id', 'queue_date', 'queue_number']);
+            $table->char('qr_token_hash', 64)->nullable()->unique();
+            $table->dateTime('qr_expires_at')->nullable();
+            $table->dateTime('qr_revoked_at')->nullable();
             $table->integer('created_by');
             $table->integer('updated_by')->nullable();
             $table->integer('deleted_by')->nullable();
