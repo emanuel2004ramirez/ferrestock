@@ -2525,6 +2525,53 @@
           }
         }
       ]
+    },
+    {
+      "name": "Reportes",
+      "item": [
+        {
+          "name": "Ventas por fechas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/reportes/ventas?from=2026-01-01&to=2026-01-31",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administración y caja. Rango inclusive en hora de Tegucigalpa (máximo 366 días; por defecto, últimos 30). Devuelve bruto, reembolsos por devoluciones y por cancelaciones, neto, ventas anuladas aparte, desglose por día y por método de pago, y las reglas de cálculo en rules."
+          }
+        },
+        {
+          "name": "Productos más vendidos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/reportes/productos-mas-vendidos?from=2026-01-01&to=2026-01-31&order=units&limit=10&q=",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administración y caja. order: units o amount. limit: 5, 10, 20, 50 o 100. Descuenta unidades canceladas y devueltas; el valor acreditado es proporcional al subtotal de la línea."
+          }
+        },
+        {
+          "name": "Existencias por ubicación",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/reportes/existencias?location_id={{location_id}}&below_minimum=1&q=&page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administración, caja y bodega. Bodega solo ve sus ubicaciones asignadas (otra ubicación retorna 403). data trae los totales por ubicación y stock el detalle paginado por producto."
+          }
+        }
+      ]
     }
   ]
 }

@@ -30,6 +30,7 @@ Route::middleware('auth')->group(function () {
     require __DIR__.'/dispatches.php';
     require __DIR__.'/transfers.php';
     require __DIR__.'/sales.php';
+    require __DIR__.'/reports.php';
     Route::name('catalogs.')->group(function () {
         $api = false;
         require __DIR__.'/catalogs.php';

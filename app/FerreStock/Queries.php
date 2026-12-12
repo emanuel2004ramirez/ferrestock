@@ -15,6 +15,7 @@ use App\Models\Product;
 use App\Models\ProductProvider;
 use App\Models\Provider;
 use App\Models\Sale;
+use App\Models\SaleLine;
 use App\Models\Stock;
 use App\Models\Transfer;
 use App\Models\Unit;
@@ -25,9 +26,38 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 
 class Queries
 {
+    public const REPORT_TIMEZONE = 'America/Tegucigalpa';
+
+    /** @var list<string> */
+    public const SALES_REPORT_RULES = [
+        'Entran las ventas confirmadas cuya fecha de confirmación cae entre el día inicial y el final, ambos incluidos, en hora de Tegucigalpa. Los borradores no entran.',
+        'Bruto: suma del total de esas ventas, sin descontar nada.',
+        'Reembolsos: dinero devuelto a los pagos originales de esas ventas, aunque se haya hecho después. Se separa en devoluciones de mercancía y cancelaciones de pendientes.',
+        'Neto: bruto menos reembolsos. Una devolución cuyo reembolso fue menor al valor de la mercancía solo resta lo reembolsado.',
+        'Las ventas anuladas no suman al bruto ni al neto; se muestran aparte con su importe.',
+        'Por método de pago: lo aplicado y lo reembolsado en el mismo método; el efectivo no incluye el cambio entregado.',
+    ];
+
+    /** @var list<string> */
+    public const TOP_PRODUCTS_RULES = [
+        'Entran las líneas de ventas confirmadas en el rango de fechas, con el mismo criterio del reporte de ventas. Las anuladas no entran.',
+        'Unidades netas: vendidas menos canceladas y menos devueltas, en unidad base. La mercancía devuelta dañada también descuenta.',
+        'Importe bruto: subtotal de las líneas. Valor acreditado: parte del subtotal que corresponde a las unidades canceladas y devueltas.',
+        'El valor acreditado es proporcional y puede diferir del dinero reembolsado cuando una devolución se reembolsó por menos; el reporte de ventas usa siempre lo reembolsado.',
+    ];
+
+    /** @var list<string> */
+    public const STOCK_REPORT_RULES = [
+        'Una fila por ubicación activa visible para tu usuario; la bodega solo ve sus ubicaciones asignadas.',
+        'Físico es lo que hay en la ubicación; reservado está comprometido con ventas o traslados; dañado no se puede vender.',
+        'Disponible = físico − reservado − dañado. Bajo mínimo cuenta los productos cuyo disponible es menor a su mínimo.',
+        'La mercancía en tránsito de un traslado ya salió del origen y todavía no suma al destino.',
+    ];
+
     /** @var array<int, list<int>> */
     private array $assignments = [];
 
@@ -204,22 +234,178 @@ class Queries
     {
         $this->actor->authorize(['admin', 'cashier']);
         RuleViolation::ensure($start < $end, 'El final debe ser posterior al inicio.');
-        $start = CarbonImmutable::instance($start)->setTimezone(config('app.timezone'));
-        $end = CarbonImmutable::instance($end)->setTimezone(config('app.timezone'));
-        $count = 0;
-        $gross = $refunds = '0.00';
-        $sales = Sale::where('status', 'confirmed')->where('confirmed_at', '>=', $start)->where('confirmed_at', '<', $end);
+        $totals = $this->salesBetween(CarbonImmutable::instance($start), CarbonImmutable::instance($end));
+
+        return array_intersect_key($totals, array_flip(['count', 'gross', 'refunds', 'net']));
+    }
+
+    /**
+     * Reporte de ventas entre dos días de Tegucigalpa, ambos incluidos. Las reglas de qué entra y cómo
+     * se computan cancelaciones y devoluciones están en SALES_REPORT_RULES y se muestran en la interfaz.
+     *
+     * @return array{count: int, gross: string, refunds: string, refunds_returns: string, refunds_cancellations: string, net: string, voided_count: int, voided_amount: string, by_day: list<array<string, mixed>>, by_method: list<array<string, string>>}
+     */
+    public function salesReport(string $from, string $to): array
+    {
+        $this->actor->authorize(['admin', 'cashier']);
+        [$start, $end] = $this->reportRange($from, $to);
+
+        return $this->salesBetween($start, $end);
+    }
+
+    /**
+     * Productos más vendidos entre dos días. Descuenta las unidades canceladas y devueltas de cada línea.
+     * El valor acreditado es proporcional al subtotal de la línea; el reporte de ventas, en cambio,
+     * resta el dinero realmente reembolsado.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function topProducts(string $from, string $to, string $order = 'units', int $limit = 10, ?string $search = null): array
+    {
+        $this->actor->authorize(['admin', 'cashier']);
+        [$start, $end] = $this->reportRange($from, $to);
+        [$start, $end] = [$start->setTimezone(config('app.timezone')), $end->setTimezone(config('app.timezone'))];
+        $payments = app(Payments::class);
+        $products = [];
+        SaleLine::whereHas('sale', fn ($sale) => $sale->where('status', 'confirmed')->where('confirmed_at', '>=', $start)->where('confirmed_at', '<', $end))
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(fn ($match) => $match->where('product_sku', 'like', '%'.$search.'%')->orWhere('product_name', 'like', '%'.$search.'%')))
+            ->chunkById(500, function ($lines) use (&$products, $payments): void {
+                $returned = [];
+                $details = DB::table('sales_return_lines as r')
+                    ->join('delivery_lines as d', 'd.id', '=', 'r.delivery_line_id')
+                    ->join('dispatch_lines as dl', 'dl.id', '=', 'd.dispatch_line_id')
+                    ->whereIn('dl.sale_line_id', $lines->pluck('id'))->whereNull('r.deleted_at')
+                    ->get(['dl.sale_line_id', 'r.quantity']);
+                foreach ($details as $detail) {
+                    $returned[$detail->sale_line_id] = Decimal::add($returned[$detail->sale_line_id] ?? '0', (string) $detail->quantity);
+                }
+                foreach ($lines as $line) {
+                    $row = $products[$line->product_id] ??= [
+                        'product_id' => $line->product_id, 'sku' => $line->product_sku, 'name' => $line->product_name,
+                        'sold' => '0.0000', 'cancelled' => '0.0000', 'returned' => '0.0000', 'net_units' => '0.0000',
+                        'gross' => '0.00', 'credited' => '0.00', 'net_amount' => '0.00',
+                    ];
+                    $back = $returned[$line->id] ?? '0';
+                    $undone = Decimal::add((string) $line->cancelled, $back);
+                    $row['sold'] = Decimal::add($row['sold'], (string) $line->base_quantity);
+                    $row['cancelled'] = Decimal::add($row['cancelled'], (string) $line->cancelled);
+                    $row['returned'] = Decimal::add($row['returned'], $back);
+                    $row['gross'] = bcadd($row['gross'], (string) $line->subtotal, 2);
+                    if (bccomp($undone, '0', 4) > 0 && bccomp((string) $line->base_quantity, '0', 4) > 0) {
+                        $row['credited'] = bcadd($row['credited'], $payments->credit((string) $line->subtotal, (string) $line->base_quantity, '0', $undone), 2);
+                    }
+                    $products[$line->product_id] = $row;
+                }
+            });
+        foreach ($products as &$row) {
+            $row['net_units'] = Decimal::sub($row['sold'], Decimal::add($row['cancelled'], $row['returned']));
+            $row['net_amount'] = bcsub($row['gross'], $row['credited'], 2);
+        }
+        unset($row);
+        $key = $order === 'amount' ? 'net_amount' : 'net_units';
+        usort($products, fn (array $a, array $b) => bccomp($b[$key], $a[$key], 4) ?: strcmp($a['sku'], $b['sku']));
+        $rows = [];
+        foreach (array_slice($products, 0, $limit) as $index => $row) {
+            $rows[] = ['rank' => $index + 1] + $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Existencias por ubicación con totales de cada una. El detalle por producto sale de stock().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function stockReport(?int $location = null, bool $belowMinimum = false, ?string $search = null): array
+    {
+        $user = $this->actor->authorize(['admin', 'cashier', 'warehouse'], $location);
+        $places = Location::where('active', true)->when($location, fn ($q) => $q->whereKey($location))
+            ->when($user->role === 'warehouse', fn ($q) => $q->whereIn('id', $this->assignedLocations($user)))
+            ->orderBy('name')->get(['id', 'name', 'kind'])
+            ->mapWithKeys(fn (Location $place) => [$place->id => [
+                'location_id' => $place->id, 'name' => $place->name, 'kind' => $place->kind, 'products' => 0,
+                'physical' => '0.0000', 'reserved' => '0.0000', 'damaged' => '0.0000', 'available' => '0.0000', 'below_minimum' => 0,
+            ]])->all();
+        Stock::whereIn('location_id', array_keys($places))
+            ->whereHas('product', fn ($q) => $q->whereNull('deleted_at')->where('active', true)
+                ->when($search !== null && $search !== '', fn ($products) => $products->where(fn ($group) => $group->where('sku', 'like', '%'.$search.'%')->orWhere('name', 'like', '%'.$search.'%'))))
+            ->when($belowMinimum, fn ($q) => $q->whereRaw('physical - reserved - damaged < minimum'))
+            ->lazyById()->each(function (Stock $balance) use (&$places): void {
+                $row = &$places[$balance->location_id];
+                $available = Inventory::available($balance);
+                $row['products']++;
+                foreach (['physical', 'reserved', 'damaged'] as $field) {
+                    $row[$field] = Decimal::add($row[$field], (string) $balance->$field);
+                }
+                $row['available'] = Decimal::add($row['available'], $available);
+                $row['below_minimum'] += bccomp((string) $balance->minimum, $available, 4) > 0 ? 1 : 0;
+            });
+
+        return array_values($places);
+    }
+
+    /**
+     * @return array{count: int, gross: string, refunds: string, refunds_returns: string, refunds_cancellations: string, net: string, voided_count: int, voided_amount: string, by_day: list<array<string, mixed>>, by_method: list<array<string, string>>}
+     */
+    private function salesBetween(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        // Las fechas se guardan en la zona de la aplicación; los límites se convierten antes de consultar.
+        $start = $start->setTimezone(config('app.timezone'));
+        $end = $end->setTimezone(config('app.timezone'));
+        $zero = '0.00';
+        $totals = ['count' => 0, 'gross' => $zero, 'refunds_returns' => $zero, 'refunds_cancellations' => $zero, 'voided_count' => 0, 'voided_amount' => $zero];
+        $days = [];
+        $methods = [];
+        $sales = Sale::whereIn('status', ['confirmed', 'voided'])->where('confirmed_at', '>=', $start)->where('confirmed_at', '<', $end);
         foreach ($sales->with('payments.refunds')->lazyById() as $sale) {
-            $count++;
-            $gross = bcadd($gross, $sale->total, 2);
+            if ($sale->status === 'voided') {
+                $totals['voided_count']++;
+                $totals['voided_amount'] = bcadd($totals['voided_amount'], (string) $sale->total, 2);
+
+                continue;
+            }
+            $day = $sale->confirmed_at->setTimezone(self::REPORT_TIMEZONE)->toDateString();
+            $days[$day] ??= ['date' => $day, 'count' => 0, 'gross' => $zero, 'refunds' => $zero];
+            $totals['count']++;
+            $days[$day]['count']++;
+            $totals['gross'] = bcadd($totals['gross'], (string) $sale->total, 2);
+            $days[$day]['gross'] = bcadd($days[$day]['gross'], (string) $sale->total, 2);
             foreach ($sale->payments as $payment) {
+                $methods[$payment->method] ??= ['method' => $payment->method, 'applied' => $zero, 'refunds' => $zero];
+                $methods[$payment->method]['applied'] = bcadd($methods[$payment->method]['applied'], (string) $payment->applied, 2);
                 foreach ($payment->refunds as $refund) {
-                    $refunds = bcadd($refunds, $refund->amount, 2);
+                    $kind = $refund->sales_return_id !== null ? 'refunds_returns' : 'refunds_cancellations';
+                    $totals[$kind] = bcadd($totals[$kind], (string) $refund->amount, 2);
+                    $days[$day]['refunds'] = bcadd($days[$day]['refunds'], (string) $refund->amount, 2);
+                    $methods[$payment->method]['refunds'] = bcadd($methods[$payment->method]['refunds'], (string) $refund->amount, 2);
                 }
             }
         }
+        ksort($days);
+        ksort($methods);
+        $refunds = bcadd($totals['refunds_returns'], $totals['refunds_cancellations'], 2);
 
-        return ['count' => $count, 'gross' => $gross, 'refunds' => $refunds, 'net' => bcsub($gross, $refunds, 2)];
+        return $totals + [
+            'refunds' => $refunds,
+            'net' => bcsub($totals['gross'], $refunds, 2),
+            'by_day' => array_values(array_map(fn (array $day) => $day + ['net' => bcsub($day['gross'], $day['refunds'], 2)], $days)),
+            'by_method' => array_values(array_map(fn (array $method) => $method + ['net' => bcsub($method['applied'], $method['refunds'], 2)], $methods)),
+        ];
+    }
+
+    /**
+     * Convierte dos días inclusivos de Tegucigalpa en el intervalo [inicio, fin) que usan las consultas.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function reportRange(string $from, string $to): array
+    {
+        $start = CarbonImmutable::createFromFormat('!Y-m-d', $from, self::REPORT_TIMEZONE);
+        $last = CarbonImmutable::createFromFormat('!Y-m-d', $to, self::REPORT_TIMEZONE);
+        RuleViolation::ensure($start !== false && $last !== false && $start <= $last, 'Indica un rango de fechas válido.');
+
+        return [$start, $last->addDay()];
     }
 
     /** @return list<array{number:int,status:string,location:string}> */

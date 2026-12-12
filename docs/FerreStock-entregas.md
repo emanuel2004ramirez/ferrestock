@@ -100,6 +100,16 @@ Todas las escrituras exigen request_key o el encabezado Idempotency-Key. Prepara
 
 Todas las escrituras exigen request_key o Idempotency-Key. La devolución indica la entrega original, la ubicación que recibe y, por línea, cantidad y estado (fit o damaged); la apta vuelve a existencia disponible y la dañada se registra como dañada. El reembolso, completo o menor, se reparte entre los pagos originales en orden y nunca supera lo aplicado por pago ni el valor devuelto. Una devolución mayor a lo entregado, una línea de otra entrega o una anulación con entregas responden 422 sin modificar existencias. Las cancelaciones, devoluciones y reembolsos se conservan y se muestran en el detalle de la venta.
 
+## Reportes
+
+| Reporte | Web | API | Quién |
+| --- | --- | --- | --- |
+| Ventas por fechas | GET /reportes/ventas | GET /api/reportes/ventas | Administración y caja. |
+| Productos más vendidos | GET /reportes/productos-mas-vendidos | GET /api/reportes/productos-mas-vendidos | Administración y caja. |
+| Existencias por ubicación | GET /reportes/existencias | GET /api/reportes/existencias | Administración, caja y bodega (solo ubicaciones asignadas). |
+
+Reglas, también visibles en cada pantalla y en el campo rules de la API: entran las ventas confirmadas cuya fecha de confirmación cae en el rango, con días inclusivos en hora de Tegucigalpa; borradores y anuladas no suman al bruto ni al neto, y las anuladas se informan aparte. Bruto es el total de esas ventas; reembolsos es el dinero devuelto a sus pagos originales, separado en devoluciones y cancelaciones; neto es bruto menos reembolsos. En productos más vendidos las unidades netas descuentan canceladas y devueltas, y el valor acreditado es proporcional al subtotal, por lo que puede diferir de lo reembolsado cuando una devolución se reembolsó por menos. Los filtros (fechas, orden, límite, búsqueda, ubicación, bajo mínimo y página) se validan y aplican en el servidor.
+
 ## Evidencia y límites
 
 - PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.
