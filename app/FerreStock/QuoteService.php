@@ -11,7 +11,7 @@ class QuoteService
 {
     public function __construct(private Operation $operations, private LinePricing $pricing) {}
 
-    public function draft(int $customer, string $validUntil, array $lines, ?int $id = null): int
+    public function draft(int $customer, string $validUntil, array $lines, ?int $id = null, ?string $key = null): int
     {
         return $this->operations->run('quote.draft', ['admin', 'cashier'], function () use ($customer, $validUntil, $lines, $id) {
             Catalog::active(Customer::class, $customer);
@@ -34,7 +34,7 @@ class QuoteService
             $quote->update(['total' => $this->pricing->total($current)]);
 
             return $quote->id;
-        });
+        }, $key, [$customer, $validUntil, $lines, $id]);
     }
 
     public function transition(int $id, string $target): void

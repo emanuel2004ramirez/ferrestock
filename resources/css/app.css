@@ -544,3 +544,12 @@ select.form-input {
 .search-field input.form-input {
     padding-inline-start: 2.5rem;
 }
+
+/* Asistente */
+.assistant-log { max-height: 60vh; overflow-y: auto; padding: 0.25rem; }
+.assistant-message { border: 1px solid var(--fs-line, #e4e4e7); border-radius: 0.5rem; padding: 0.75rem 1rem; max-width: 100%; }
+.assistant-message--user { margin-inline-start: auto; max-width: 85%; background: color-mix(in srgb, var(--fs-primary, #4f46e5) 12%, transparent); }
+.assistant-message--error { border-color: #dc2626; color: #b91c1c; }
+.dark .assistant-message--error { color: #fca5a5; }
+.assistant-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-confirm { border-top: 1px dashed var(--fs-line, #d4d4d8); padding-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }

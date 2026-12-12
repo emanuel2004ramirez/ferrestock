@@ -110,6 +110,19 @@ Todas las escrituras exigen request_key o Idempotency-Key. La devolución indica
 
 Reglas, también visibles en cada pantalla y en el campo rules de la API: entran las ventas confirmadas cuya fecha de confirmación cae en el rango, con días inclusivos en hora de Tegucigalpa; borradores y anuladas no suman al bruto ni al neto, y las anuladas se informan aparte. Bruto es el total de esas ventas; reembolsos es el dinero devuelto a sus pagos originales, separado en devoluciones y cancelaciones; neto es bruto menos reembolsos. En productos más vendidos las unidades netas descuentan canceladas y devueltas, y el valor acreditado es proporcional al subtotal, por lo que puede diferir de lo reembolsado cuando una devolución se reembolsó por menos. Los filtros (fechas, orden, límite, búsqueda, ubicación, bajo mínimo y página) se validan y aplican en el servidor.
 
+## Asistente inteligente (Gemini)
+
+El asistente reemplaza al simulado. Gemini interpreta la consulta y elige herramientas; Laravel valida el rol, ejecuta Queries y los servicios, y devuelve los resultados para que Gemini los explique. No hay SQL ni acceso directo a datos, y la única escritura es el borrador de cotización, que exige que el usuario pulse Confirmar.
+
+| Qué | Web | API |
+| --- | --- | --- |
+| Pantalla y sugerencias | GET /asistente | GET /api/asistente |
+| Consulta | POST /asistente/mensajes | POST /api/asistente/mensajes |
+| Confirmar borrador de cotización | POST /asistente/confirmar | POST /api/asistente/confirmar |
+| Nueva conversación | DELETE /asistente | no aplica (sin estado) |
+
+Configuración en .env (ver .env.example): AI_ENABLED, AI_PROVIDER, GEMINI_API_KEY, GEMINI_MODEL, GEMINI_TIMEOUT, AI_RATE_PER_MINUTE y AI_RATE_PER_DAY. Modelo por defecto: gemini-3.8-flash. La clave solo se envía en el encabezado x-goog-api-key desde el servidor. Con AI_ENABLED=false, sin clave o con la cuota agotada, el asistente informa el problema y el resto de los módulos no cambia. Para cambiar de proveedor se implementa App\FerreStock\Ai\AIProvider y se registra en config/assistant.php. Los términos de búsqueda comunes en Honduras están en config/assistant.php (synonyms) y deben validarse con el negocio.
+
 ## Evidencia y límites
 
 - PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.

@@ -42,6 +42,7 @@
                 if ($canStock) {
                     $operations[] = ['label' => 'Traslados', 'url' => route('transfers.index'), 'active' => request()->routeIs('transfers.*')];
                 }
+                $operations[] = ['label' => 'Asistente', 'url' => route('assistant.index'), 'active' => request()->routeIs('assistant.*')];
                 $operations[] = ['label' => 'Reportes', 'url' => route('reports.index'), 'active' => request()->routeIs('reports.*')];
                 $operations[] = ['label' => 'Inventario', 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*')];
 

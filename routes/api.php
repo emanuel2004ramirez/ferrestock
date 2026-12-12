@@ -22,6 +22,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth'])->group(function ()
     Route::name('api.')->group(__DIR__.'/transfers.php');
     Route::name('api.')->group(__DIR__.'/sales.php');
     Route::name('api.')->group(__DIR__.'/reports.php');
+    Route::name('api.')->group(__DIR__.'/assistant.php');
     Route::get('/catalogos/presentaciones/barras/{barcode}', [CatalogController::class, 'scan']);
     Route::name('api.catalogs.')->group(function () {
         $api = true;

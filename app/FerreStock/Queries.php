@@ -32,6 +32,10 @@ class Queries
 {
     public const REPORT_TIMEZONE = 'America/Tegucigalpa';
 
+    public const RESTOCK_MIN_HISTORY_DAYS = 14;
+
+    public const RESTOCK_MIN_SALE_LINES = 5;
+
     /** @var list<string> */
     public const SALES_REPORT_RULES = [
         'Entran las ventas confirmadas cuya fecha de confirmación cae entre el día inicial y el final, ambos incluidos, en hora de Tegucigalpa. Los borradores no entran.',
@@ -343,6 +347,93 @@ class Queries
             });
 
         return array_values($places);
+    }
+
+    /**
+     * Productos con existencia y poca o ninguna venta neta en los últimos días. Reglas verificables:
+     * ventas netas = vendido − cancelado − devuelto de las ventas confirmadas del periodo.
+     *
+     * @return array{days: int, rows: list<array<string, mixed>>}
+     */
+    public function slowMovers(int $days = 90, int $limit = 10): array
+    {
+        $user = $this->actor->authorize(['admin', 'cashier']);
+        $days = max(7, min(365, $days));
+        $to = CarbonImmutable::now(self::REPORT_TIMEZONE);
+        $sold = collect($this->topProducts($to->subDays($days - 1)->toDateString(), $to->toDateString(), 'units', PHP_INT_MAX))->keyBy('product_id');
+        $stock = [];
+        Stock::whereHas('product', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
+            ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
+            ->with('product:id,sku,name')->lazyById()->each(function (Stock $balance) use (&$stock): void {
+                $row = $stock[$balance->product_id] ??= ['product_id' => $balance->product_id, 'sku' => $balance->product->sku, 'name' => $balance->product->name, 'physical' => '0.0000', 'available' => '0.0000'];
+                $row['physical'] = Decimal::add($row['physical'], (string) $balance->physical);
+                $row['available'] = Decimal::add($row['available'], Inventory::available($balance));
+                $stock[$balance->product_id] = $row;
+            });
+        $rows = collect($stock)->filter(fn (array $row) => bccomp($row['physical'], '0', 4) > 0)
+            ->map(fn (array $row) => $row + ['sold_net' => $sold[$row['product_id']]['net_units'] ?? '0.0000'])
+            ->sort(fn (array $a, array $b) => bccomp($a['sold_net'], $b['sold_net'], 4) ?: bccomp($b['physical'], $a['physical'], 4) ?: strcmp($a['sku'], $b['sku']))
+            ->take(max(1, min(50, $limit)))->values()->all();
+
+        return ['days' => $days, 'rows' => $rows];
+    }
+
+    /**
+     * Propuesta de abastecimiento con reglas estadísticas simples y comprobables:
+     * objetivo = mínimo + venta diaria promedio × días de cobertura; sugerido = objetivo − disponible.
+     * Con poco historial no se proyectan ventas: solo se repone hasta el mínimo y se indica.
+     *
+     * @return array{basis: array<string, mixed>, rows: list<array<string, mixed>>}
+     */
+    public function restockProposal(int $days = 30, int $coverageDays = 14): array
+    {
+        $this->actor->authorize(['admin']);
+        $days = max(7, min(365, $days));
+        $coverageDays = max(1, min(60, $coverageDays));
+        $now = CarbonImmutable::now(self::REPORT_TIMEZONE);
+        $first = Sale::where('status', 'confirmed')->min('confirmed_at');
+        $history = $first === null ? 0 : max(1, (int) CarbonImmutable::parse($first)->diffInDays($now) + 1);
+        $window = min($days, max($history, 1));
+        $lines = SaleLine::whereHas('sale', fn ($sale) => $sale->where('status', 'confirmed')->where('confirmed_at', '>=', $now->subDays($days - 1)->startOfDay()->setTimezone(config('app.timezone'))))->count();
+        $enough = $history >= self::RESTOCK_MIN_HISTORY_DAYS && $lines >= self::RESTOCK_MIN_SALE_LINES;
+        $sold = collect($this->topProducts($now->subDays($days - 1)->toDateString(), $now->toDateString(), 'units', PHP_INT_MAX))->keyBy('product_id');
+
+        $totals = [];
+        Stock::whereHas('product', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
+            ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
+            ->with('product:id,sku,name')->lazyById()->each(function (Stock $balance) use (&$totals): void {
+                $row = $totals[$balance->product_id] ??= ['product_id' => $balance->product_id, 'sku' => $balance->product->sku, 'name' => $balance->product->name, 'available' => '0.0000', 'minimum' => '0.0000'];
+                $row['available'] = Decimal::add($row['available'], Inventory::available($balance));
+                $row['minimum'] = Decimal::add($row['minimum'], (string) $balance->minimum);
+                $totals[$balance->product_id] = $row;
+            });
+
+        $rows = [];
+        foreach ($totals as $row) {
+            $net = $sold[$row['product_id']]['net_units'] ?? '0.0000';
+            $rate = $enough ? bcdiv($net, (string) $window, 6) : null;
+            $target = $rate === null ? $row['minimum'] : bcadd($row['minimum'], bcmul($rate, (string) $coverageDays, 6), 6);
+            $missing = bcsub($target, $row['available'], 6);
+            if (bccomp($missing, '0', 4) <= 0) {
+                continue;
+            }
+            $suggested = bcdiv((string) ceil((float) $missing * 10000), '10000', 4);
+            $rows[] = $row + [
+                'sold_net' => $net, 'daily_rate' => $rate === null ? null : bcadd($rate, '0', 4), 'target' => bcadd($target, '0', 4), 'suggested' => $suggested,
+                'reason' => bccomp($row['available'], $row['minimum'], 4) < 0 ? 'Disponible bajo el mínimo' : 'Cobertura insuficiente según ventas recientes',
+            ];
+        }
+        usort($rows, fn (array $a, array $b) => bccomp($b['suggested'], $a['suggested'], 4) ?: strcmp($a['sku'], $b['sku']));
+
+        return [
+            'basis' => [
+                'sufficient_history' => $enough, 'history_days' => $history, 'sale_lines' => $lines, 'days_used' => $window, 'coverage_days' => $coverageDays,
+                'rule' => $enough
+                    ? 'Sugerido = mínimo + venta diaria promedio × días de cobertura − disponible.'
+                    : 'Historial insuficiente (se requieren al menos '.self::RESTOCK_MIN_HISTORY_DAYS.' días y '.self::RESTOCK_MIN_SALE_LINES.' líneas vendidas): solo se repone hasta el mínimo, sin proyectar ventas.',
+            ],
+            'rows' => array_slice($rows, 0, 50),
+        ];
     }
 
     /**

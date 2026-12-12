@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\FerreStock\Actor;
-use App\FerreStock\Ai\Assistant;
+use App\FerreStock\Ai\AssistantToolRegistry;
 use App\FerreStock\BinService;
 use App\FerreStock\Catalog;
 use App\FerreStock\DispatchService;
@@ -444,14 +444,15 @@ class FerreStockTest extends TestCase
     public function test_assistant_clarifies_presentations_and_creates_only_a_priced_draft(): void
     {
         $this->asAdmin(function () {
-            $arguments = ['customer_id' => $this->customer, 'valid_until' => now()->addDay()->toDateString(),
-                'items' => [['product' => 'CLAVO', 'quantity' => 2]]];
-            $assistant = app(Assistant::class);
-            $message = fn (array $arguments) => json_encode(['tool' => 'quote_draft', 'arguments' => $arguments]);
-            $this->assertArrayHasKey('clarification', $assistant->ask($message($arguments)));
-            $this->assertSame(0, Quote::where('customer_id', $this->customer)->count());
+            $tools = app(AssistantToolRegistry::class);
+            $admin = $this->admin;
+            $arguments = ['customer' => 'MOST', 'items' => [['product' => 'CLAVO', 'quantity' => 2]]];
+            $this->assertArrayHasKey('clarification', $tools->execute($admin, 'prepare_quote_draft', $arguments)['data']);
             $arguments['items'][0]['presentation'] = 'CAJA';
-            $quote = Quote::findOrFail($assistant->ask($message($arguments))['quote_id']);
+            $proposal = $tools->execute($admin, 'prepare_quote_draft', $arguments);
+            $this->assertSame('pending_user_confirmation', $proposal['data']['status']);
+            $this->assertSame(0, Quote::where('customer_id', $this->customer)->count());
+            $quote = Quote::findOrFail($tools->confirmQuote($admin, $proposal['ui']['actions'][0]['token'])['quote_id']);
             $this->assertSame('draft', $quote->status);
             $this->assertSame('240.00', $quote->total);
             $this->assertBalance($this->store, '30.0000', '0.0000');
@@ -484,7 +485,7 @@ class FerreStockTest extends TestCase
         });
         Sanctum::actingAs($warehouseUser);
         $this->assertSame(0, app(Queries::class)->pending()->total());
-        $result = app(Assistant::class)->ask(json_encode(['tool' => 'availability', 'arguments' => ['product_id' => $this->product, 'quantity' => 11]]));
+        $result = app(AssistantToolRegistry::class)->execute($warehouseUser, 'product_availability', ['product_id' => $this->product, 'quantity' => 11])['data'];
         $this->assertFalse($result['sufficient']);
         $this->assertCount(1, $result['locations']);
         try {
@@ -494,7 +495,7 @@ class FerreStockTest extends TestCase
             $this->assertSame('pending', $ticket->fresh()->status);
         }
         $this->expectException(AuthorizationException::class);
-        app(Assistant::class)->ask('{"tool":"quote_draft","arguments":{"items":[]}}');
+        app(AssistantToolRegistry::class)->execute($warehouseUser, 'prepare_quote_draft', ['items' => []]);
     }
 
     public function test_four_audit_events_are_atomic_and_use_each_responsible_user(): void

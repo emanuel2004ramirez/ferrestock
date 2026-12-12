@@ -14,8 +14,11 @@ use App\Models\SalesReturnLine;
 use App\Models\TransferLine;
 use App\Models\TransferReceiptLine;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -36,6 +39,12 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-users', fn (User $user): bool => $user->active && $user->role === 'admin');
         Gate::define('manage-catalogs', fn (User $user): bool => $user->active && $user->role === 'admin');
+
+        // Protege la cuota gratuita de Gemini: límites por usuario, no por IP compartida.
+        RateLimiter::for('assistant', fn (Request $request) => [
+            Limit::perMinute(config('assistant.limits.per_minute'))->by('assistant:'.($request->user()?->id ?? $request->ip())),
+            Limit::perDay(config('assistant.limits.per_day'))->by('assistant-day:'.($request->user()?->id ?? $request->ip())),
+        ]);
 
         Relation::morphMap([
             Adjustment::class,

@@ -158,6 +158,11 @@
       "key": "delivery_line_id",
       "value": "1",
       "type": "string"
+    },
+    {
+      "key": "assistant_token",
+      "value": "",
+      "type": "string"
     }
   ],
   "auth": {
@@ -2569,6 +2574,69 @@
               }
             ],
             "description": "Administración, caja y bodega. Bodega solo ve sus ubicaciones asignadas (otra ubicación retorna 403). data trae los totales por ubicación y stock el detalle paginado por producto."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Asistente (Gemini)",
+      "item": [
+        {
+          "name": "Estado y preguntas sugeridas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/asistente",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Indica si el asistente está habilitado y las preguntas sugeridas para el rol."
+          }
+        },
+        {
+          "name": "Enviar consulta",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/asistente/mensajes",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"¿Cuántos clavos hay disponibles en la bodega?\"\n}"
+            },
+            "description": "Sin estado: cada llamada es una consulta independiente. Limitada por usuario (8 por minuto y 150 por día por defecto). Gemini caído, sin clave o con la cuota agotada retorna 503, 429, 502 o 504 con message en español y reason; nunca una respuesta simulada. La respuesta trae reply, tables, links y actions."
+          }
+        },
+        {
+          "name": "Confirmar borrador de cotización",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/asistente/confirmar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{assistant_token}}\"\n}"
+            },
+            "description": "Única escritura del asistente. El token sale de actions[].token de una consulta que preparó una cotización, vence a los 10 minutos y solo lo puede confirmar el mismo usuario. Repetir la confirmación devuelve la misma cotización."
           }
         }
       ]
