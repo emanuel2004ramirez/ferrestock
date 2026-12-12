@@ -9,6 +9,16 @@ class Transfer extends ModelBase
 {
     protected $table = 'transfers';
 
+    public const STATUSES = [
+        'requested' => 'Solicitado',
+        'preparing' => 'En preparación',
+        'dispatched' => 'En tránsito',
+        'partial' => 'Recepción parcial',
+        'received' => 'Recibido',
+        'closed_with_difference' => 'Cerrado con diferencia',
+        'cancelled' => 'Cancelado',
+    ];
+
     protected $fillable = ['origin_id', 'destination_id', 'status'];
 
     public function origin(): BelongsTo

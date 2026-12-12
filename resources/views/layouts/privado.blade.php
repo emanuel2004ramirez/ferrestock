@@ -36,6 +36,9 @@
                     $operations[] = ['label' => 'Compras', 'url' => route('purchases.index'), 'active' => request()->routeIs('purchases.*')];
                 }
                 $operations[] = ['label' => 'Despachos', 'url' => route('dispatches.index'), 'active' => request()->routeIs('dispatches.*')];
+                if ($canStock) {
+                    $operations[] = ['label' => 'Traslados', 'url' => route('transfers.index'), 'active' => request()->routeIs('transfers.*')];
+                }
                 $operations[] = ['label' => 'Inventario', 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*')];
 
                 foreach (['productos', 'presentaciones', 'categorias', 'marcas', 'unidades'] as $slug) {

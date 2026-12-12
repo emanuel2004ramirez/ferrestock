@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     require __DIR__.'/purchases.php';
     require __DIR__.'/pos.php';
     require __DIR__.'/dispatches.php';
+    require __DIR__.'/transfers.php';
     Route::name('catalogs.')->group(function () {
         $api = false;
         require __DIR__.'/catalogs.php';

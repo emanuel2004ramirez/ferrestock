@@ -16,16 +16,21 @@ use App\Models\ProductProvider;
 use App\Models\Provider;
 use App\Models\Sale;
 use App\Models\Stock;
+use App\Models\Transfer;
 use App\Models\Unit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 
 class Queries
 {
+    /** @var array<int, list<int>> */
+    private array $assignments = [];
+
     public function __construct(private Actor $actor) {}
 
     public function catalog(string $module, ?string $search = null, ?bool $active = null, int $page = 1, bool $trash = false, ?string $kind = null, array $filters = []): LengthAwarePaginator
@@ -234,6 +239,75 @@ class Queries
         }
 
         return Dispatch::where('public_id', $publicId)->first(['reference', 'status'])?->only(['reference', 'status']);
+    }
+
+    /**
+     * Traslados visibles para el usuario: el administrador ve todos y la bodega solo los que
+     * salen de, o llegan a, sus ubicaciones asignadas.
+     */
+    public function transfers(?int $location = null, ?string $status = null, int $page = 1, ?string $search = null): LengthAwarePaginator
+    {
+        $user = $this->actor->authorize(['admin', 'warehouse'], $location);
+        $query = Transfer::with(['origin:id,name,kind', 'destination:id,name,kind', 'transferLines.product:id,name,sku']);
+        if ($user->role === 'warehouse') {
+            $assigned = $this->assignedLocations($user);
+            $query->where(fn ($visible) => $visible->whereIn('origin_id', $assigned)->orWhereIn('destination_id', $assigned));
+        }
+
+        return $query
+            ->when($location, fn ($q) => $q->where(fn ($match) => $match->where('origin_id', $location)->orWhere('destination_id', $location)))
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(fn ($group) => $group
+                ->when(ctype_digit($search), fn ($numeric) => $numeric->orWhere('id', (int) $search))
+                ->orWhereHas('transferLines.product', fn ($product) => $product->where('sku', 'like', '%'.$search.'%')->orWhere('name', 'like', '%'.$search.'%'))))
+            ->latest('id')->paginate(25, ['*'], 'page', $page);
+    }
+
+    public function transfer(int $id): Transfer
+    {
+        $user = $this->actor->authorize(['admin', 'warehouse']);
+        $transfer = Transfer::with(['origin:id,name,kind', 'destination:id,name,kind', 'transferLines.product:id,name,sku',
+            'transferReceipts.location:id,name', 'transferReceipts.transferReceiptLines'])->findOrFail($id);
+        if ($user->role === 'warehouse') {
+            $assigned = $this->assignedLocations($user);
+            if (! in_array($transfer->origin_id, $assigned, true) && ! in_array($transfer->destination_id, $assigned, true)) {
+                throw new AuthorizationException('El traslado no pertenece a tus ubicaciones.');
+            }
+        }
+
+        return $transfer;
+    }
+
+    /**
+     * Acciones que el usuario puede ejecutar sobre el traslado: el origen prepara y despacha, el destino
+     * recibe, y solo el administrador solicita, cancela o resuelve diferencias por retorno o pérdida.
+     *
+     * @return array{prepare: bool, ship: bool, receive: bool, return: bool, loss: bool, cancel: bool}
+     */
+    public function transferActions(Transfer $transfer, User $user): array
+    {
+        $admin = $user->role === 'admin';
+        $assigned = $this->assignedLocations($user);
+        $atOrigin = $admin || in_array($transfer->origin_id, $assigned, true);
+        $atDestination = $admin || in_array($transfer->destination_id, $assigned, true);
+        $inTransit = in_array($transfer->status, ['dispatched', 'partial'], true);
+
+        return [
+            'prepare' => $transfer->status === 'requested' && $atOrigin,
+            'ship' => $transfer->status === 'preparing' && $atOrigin,
+            'receive' => $inTransit && $atDestination,
+            'return' => $inTransit && $admin,
+            'loss' => $inTransit && $admin,
+            'cancel' => in_array($transfer->status, ['requested', 'preparing'], true) && $admin,
+        ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function assignedLocations(User $user): array
+    {
+        return $this->assignments[$user->id] ??= LocationUser::where('user_id', $user->id)->pluck('location_id')->map(fn ($id) => (int) $id)->all();
     }
 
     private function limitLocations(Builder $query, User $user, ?int $location, string $column = 'location_id'): void

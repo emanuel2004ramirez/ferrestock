@@ -75,6 +75,19 @@ La cola, la preparación y la entrega manual usan DispatchService y Queries::pen
 
 Una línea de otro despacho, una cantidad que supere lo pendiente o una clave de reintento reutilizada con otros datos responden 422 sin modificar existencias. Repetir la misma clave con los mismos datos devuelve la entrega original sin duplicarla. El identificador público de 48 caracteres hexadecimales no aparece en los recursos de la API interna ni en la auditoría.
 
+## Traslados entre ubicaciones
+
+| Acción | Web | API | Quién |
+| --- | --- | --- | --- |
+| Listar y consultar | GET /traslados, GET /traslados/{id} | GET /api/traslados, GET /api/traslados/{id} | Administración; bodega solo traslados de sus ubicaciones. Caja no tiene acceso. |
+| Solicitar | POST /traslados | POST /api/traslados | Administración. |
+| Preparar y despachar | POST /traslados/{id}/preparar y /despachar | igual con prefijo /api | Administración u operador del origen. |
+| Recibir | POST /traslados/{id}/recepciones | POST /api/traslados/{id}/recepciones | Administración u operador del destino. |
+| Retorno o pérdida | POST /traslados/{id}/diferencias | POST /api/traslados/{id}/diferencias | Administración. |
+| Cancelar | POST /traslados/{id}/cancelar | POST /api/traslados/{id}/cancelar | Administración, solo en estado solicitado o en preparación. |
+
+Todas las escrituras exigen request_key o el encabezado Idempotency-Key. Preparar reserva en el origen; despachar descuenta el físico del origen y deja la mercancía en tránsito; recibir suma al destino solo lo recibido; un retorno la devuelve al origen y una pérdida la da de baja sin mover existencias. Cada línea expone solicitado, despachado, en tránsito, recibido y resuelto. Las respuestas con permiso insuficiente son 403 y las violaciones de regla, 422.
+
 ## Evidencia y límites
 
 - PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.

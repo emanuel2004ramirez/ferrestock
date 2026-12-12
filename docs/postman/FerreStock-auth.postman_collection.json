@@ -4,10 +4,22 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {"key":"purchase_id","value":""},
-    {"key":"purchase_line_id","value":""},
-    {"key":"receipt_id","value":""},
-    {"key":"purchase_request_key","value":""},
+    {
+      "key": "purchase_id",
+      "value": ""
+    },
+    {
+      "key": "purchase_line_id",
+      "value": ""
+    },
+    {
+      "key": "receipt_id",
+      "value": ""
+    },
+    {
+      "key": "purchase_request_key",
+      "value": ""
+    },
     {
       "key": "adjustment_key",
       "value": ""
@@ -111,6 +123,26 @@
     {
       "key": "public_id",
       "value": ""
+    },
+    {
+      "key": "transfer_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "transfer_line_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "destination_id",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "transfer_key",
+      "value": "traslado-0001",
+      "type": "string"
     }
   ],
   "auth": {
@@ -2164,6 +2196,183 @@
           }
         ]
       }
+    },
+    {
+      "name": "Traslados entre ubicaciones",
+      "item": [
+        {
+          "name": "Listar traslados",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/traslados?location_id={{location_id}}&status=dispatched&q=&page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Traslados visibles. Administración ve todos; un operador de bodega solo los que salen de o llegan a sus ubicaciones; caja recibe 403. Cada línea trae requested, shipped, in_transit, received y resolved, y actions indica qué puede ejecutar el usuario."
+          }
+        },
+        {
+          "name": "Consultar traslado",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Detalle con líneas, recepciones y resoluciones. Un operador ajeno al origen y al destino recibe 403."
+          }
+        },
+        {
+          "name": "Solicitar traslado",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración. Requiere Idempotency-Key. Origen y destino distintos; un producto aparece una sola vez. Retorna 201 con transfer_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin_id\": \"{{location_id}}\",\n  \"destination_id\": \"{{destination_id}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id}}\",\n      \"quantity\": \"8\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Preparar traslado",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}/preparar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Reserva la mercancía en el origen: requested → preparing. Administración u operador del origen."
+          }
+        },
+        {
+          "name": "Despachar traslado",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}/despachar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "La mercancía sale del origen y queda en tránsito: preparing → dispatched. Administración u operador del origen."
+          }
+        },
+        {
+          "name": "Recibir en destino",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}/recepciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Recepción total o parcial. quantities usa el id de la línea del traslado. El destino solo recibe lo que sigue en tránsito. Administración u operador del destino.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantities\": {\n    \"{{transfer_line_id}}\": \"5\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Resolver diferencia",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}/diferencias",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración. kind=return devuelve la mercancía al origen; kind=loss la da de baja. Requiere motivo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"return\",\n  \"reason\": \"Regresó en el camión\",\n  \"quantities\": {\n    \"{{transfer_line_id}}\": \"3\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancelar traslado",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/traslados/{{transfer_id}}/cancelar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{transfer_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración y solo en requested o preparing. En tránsito se resuelve con recepción, retorno o pérdida (422)."
+          }
+        }
+      ]
     }
   ]
 }
