@@ -100,16 +100,22 @@ class Queries
             ->latest('id')->paginate(25, ['*'], 'page', $page);
     }
 
-    public function pending(?int $location = null, ?string $reference = null, ?string $status = null, int $page = 1): LengthAwarePaginator
+    public function pending(?int $location = null, ?string $reference = null, ?string $status = null, int $page = 1, ?string $search = null): LengthAwarePaginator
     {
         $user = $this->actor->authorize(['admin', 'cashier', 'warehouse'], $location);
         $query = Dispatch::whereIn('status', ['pending', 'preparing', 'ready', 'partial'])
             ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
-            ->with(['dispatchLines.reservation']);
+            ->with(['location:id,name,kind', 'dispatchLines.reservation', 'dispatchLines.saleLine']);
         $this->limitLocations($query, $user, $location);
+        if ($user->role === 'cashier') {
+            $query->whereHas('location', fn ($q) => $q->where('kind', 'store'));
+        }
 
         return $query->when($reference, fn ($q) => $q->where('reference', $reference))
             ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(fn ($group) => $group
+                ->where('reference', 'like', '%'.$search.'%')
+                ->when(ctype_digit($search), fn ($numeric) => $numeric->orWhere('queue_number', (int) $search)->orWhere('sale_id', (int) $search))))
             ->orderBy('id')->paginate(25, ['*'], 'page', $page);
     }
 

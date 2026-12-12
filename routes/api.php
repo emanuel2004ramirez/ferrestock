@@ -4,9 +4,12 @@ use App\Http\Controllers\Api\LoginController;
 use App\Http\Controllers\Api\PickupController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\DispatchController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('turnos/{location}', [PickupController::class, 'queue'])->whereNumber('location')->middleware('throttle:60,1,turnos');
+
+Route::get('tickets/{publicId}', [DispatchController::class, 'ticket'])->where('publicId', '[a-f0-9]{48}')->middleware('throttle:60,1,tickets')->name('api.tickets.show');
 
 Route::post('/login', [LoginController::class, 'store'])
     ->middleware('throttle:6,1,api-login');
@@ -15,6 +18,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth'])->group(function ()
     Route::name('api.')->group(__DIR__.'/inventory.php');
     Route::name('api.')->group(__DIR__.'/purchases.php');
     Route::name('api.')->group(__DIR__.'/pos.php');
+    Route::name('api.')->group(__DIR__.'/dispatches.php');
     Route::get('/catalogos/presentaciones/barras/{barcode}', [CatalogController::class, 'scan']);
     Route::name('api.catalogs.')->group(function () {
         $api = true;

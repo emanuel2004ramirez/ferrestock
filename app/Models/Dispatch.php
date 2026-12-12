@@ -7,6 +7,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Dispatch extends ModelBase
 {
+    /** Texto en español de cada estado del despacho, compartido por la cola y el ticket público. */
+    public const STATUSES = [
+        'pending' => 'Pendiente',
+        'preparing' => 'En preparación',
+        'ready' => 'Listo para entregar',
+        'partial' => 'Entrega parcial',
+        'delivered' => 'Entregado',
+        'cancelled' => 'Cancelado',
+    ];
+
     protected $table = 'dispatches';
 
     protected $hidden = ['public_id', 'qr_token_hash', 'qr_expires_at', 'qr_revoked_at'];

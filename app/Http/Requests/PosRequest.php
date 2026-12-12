@@ -42,6 +42,7 @@ class PosRequest extends FormRequest
             'regex' => 'Ingresa un importe válido con hasta dos decimales.',
             'string' => 'Revisa el valor de :attribute.',
             'max' => 'El campo :attribute admite hasta :max caracteres.',
+            'immediate.boolean' => 'Revisa la opción de entrega inmediata.',
             'sale.prohibits' => 'Abre una sola venta o cotización a la vez.',
         ];
     }
@@ -80,6 +81,7 @@ class PosRequest extends FormRequest
             ],
             default => [
                 'request_key' => ['required', 'string', 'max:128'],
+                'immediate' => ['sometimes', 'boolean'],
                 'allocations' => ['required', 'array'],
                 'allocations.*' => ['required', 'array'],
                 'allocations.*.*' => $quantity,

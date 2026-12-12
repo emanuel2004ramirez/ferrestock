@@ -12,7 +12,11 @@
         <h2>{{ $receipt['number'] }} · Cobrado L {{ $receipt['total'] }}</h2>
         <strong class="text-2xl">Cambio L {{ $receipt['change'] }}</strong>
         @foreach($receipt['dispatches'] as $dispatch)
-            <p>{{ $locations[$dispatch['location_id']] ?? 'Despacho' }} · Turno {{ $dispatch['queue_number'] }} · {{ $dispatch['reference'] }}</p>
+            <p>
+                {{ $locations[$dispatch['location_id']] ?? 'Despacho' }} · Turno {{ $dispatch['queue_number'] }} · {{ $dispatch['reference'] }}
+                · {{ \App\Models\Dispatch::STATUSES[$dispatch['status'] ?? 'pending'] }}
+                · <a href="{{ route('tickets.show', $dispatch['public_id']) }}" target="_blank" rel="noopener">Ticket público</a>
+            </p>
         @endforeach
     </section>
 @endif
@@ -86,6 +90,10 @@
                         <x-ui.input type="number" :name="$method" :label="$label" min="0" step="0.01" placeholder="0.00" />
                     @endforeach
                 </div>
+                <label class="access-choice">
+                    <input type="checkbox" name="immediate" value="1" @checked(old('immediate'))>
+                    <span>Entrega inmediata: el cliente se lleva todo ahora (solo desde la tienda)</span>
+                </label>
                 <button class="button">Confirmar cobro y reservar</button>
             </section>
         </form>

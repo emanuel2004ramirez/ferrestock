@@ -60,13 +60,28 @@ Las demás rutas nuevas requieren Sanctum. El cuerpo del futuro QR contiene excl
 
 La confirmación bloquea el despacho y delega en DispatchService::deliver. Registra quién entregó y cuándo, actualiza reservas e inventario y revoca el token. Una entrega parcial requiere emitir otro QR para el saldo. El flujo manual existente sigue disponible. La colección Postman incluye 11 solicitudes nuevas y variables sin secretos. No se ejecutó con el cliente Postman.
 
+### Cola de despachos, entregas y ticket público
+
+La cola, la preparación y la entrega manual usan DispatchService y Queries::pending, igual en Blade y en la API. Los permisos se evalúan por ubicación: administración opera todo, caja solo despachos de tienda y bodega solo las ubicaciones que tiene asignadas. Un operador ajeno recibe 403 al filtrar por esa ubicación, y la cola no le muestra sus despachos.
+
+| Operación | Web | API | Notas |
+| --- | --- | --- | --- |
+| Cola | GET /despachos | GET /api/despachos | Filtros location_id, status y q (referencia, turno o número de venta). 25 por página, búsqueda con espera de 300 ms. |
+| Preparar | POST /despachos/{id}/preparar | POST /api/despachos/{id}/preparar | pending → preparing. |
+| Marcar listo | POST /despachos/{id}/listo | POST /api/despachos/{id}/listo | preparing → ready. |
+| Entregar | POST /despachos/{id}/entregas | POST /api/despachos/{id}/entregas | quantities por ID de línea del despacho, en unidad base, más request_key o el encabezado Idempotency-Key. Admite entregas parciales y finales. |
+| POS con entrega inmediata | POST /pos/{id}/confirmar | POST /api/pos/{id}/confirmar | immediate=1 cobra y entrega en el mismo paso. Solo con asignaciones a tienda. También aplica al convertir una cotización. |
+| Ticket público | GET /ticket/{public_id} | GET /api/tickets/{public_id} | Sin sesión, limitada a 60 por minuto. Devuelve solo referencia y estado. Un identificador desconocido o con formato inválido responde 404. |
+
+Una línea de otro despacho, una cantidad que supere lo pendiente o una clave de reintento reutilizada con otros datos responden 422 sin modificar existencias. Repetir la misma clave con los mismos datos devuelve la entrega original sin duplicarla. El identificador público de 48 caracteres hexadecimales no aparece en los recursos de la API interna ni en la auditoría.
+
 ## Evidencia y límites
 
 - PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.
 - Antes de la consolidación se aplicaron las seis migraciones en un archivo SQLite temporal. La prueba de procesos concurrentes con transacciones IMMEDIATE comprobó exclusión de la última unidad, una única entrega manual, números distintos para dos ventas y una sola confirmación por QR. SQLite y los bloqueos de InnoDB tienen semánticas diferentes.
 - 27 rutas API registradas. Pint pasó tras formatear copias temporales y volver a verificar los archivos del proyecto. Se validó el JSON de la colección.
 - MySQL 8.0.44, ferrestock_db, InnoDB, utf8mb4_unicode_ci. Se consultó el esquema y se verificaron 45 migraciones registradas. Las cinco migraciones antiguas separadas de infraestructura tienen guardas shouldRun y sus tablas ya existen. Se revisó la generación de SQL sin ejecutarlo con la gramática de MySQL y versión 8.0.44. Docker denegó acceso desde la terminal y Artisan agotó el tiempo de conexión a 127.0.0.1 en el puerto 3306. El acceso de lectura disponible no permite aplicar DDL.
-- Pendientes de interfaz y API ampliada quedan el POS, impresión y escaneo, formularios visuales, pantalla de turnos, transmisión en vivo, administración completa de posiciones y endpoints generales de preparación de despachos. Se conservó el diseño y no se añadieron dependencias.
+- Pendientes de interfaz y API ampliada quedan el POS, impresión y escaneo, formularios visuales, pantalla de turnos, transmisión en vivo, administración completa de posiciones y la pantalla de turnos y la impresión del ticket. Se conservó el diseño y no se añadieron dependencias.
 
 ### Verificación pendiente en MySQL
 

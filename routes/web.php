@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\UserController;
@@ -8,6 +9,11 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return redirect()->route('login');
 });
+
+Route::get('/ticket/{publicId}', [DispatchController::class, 'ticket'])
+    ->where('publicId', '[a-f0-9]{48}')
+    ->middleware('throttle:60,1,tickets')
+    ->name('tickets.show');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])
@@ -21,6 +27,7 @@ Route::middleware('auth')->group(function () {
     require __DIR__.'/inventory.php';
     require __DIR__.'/purchases.php';
     require __DIR__.'/pos.php';
+    require __DIR__.'/dispatches.php';
     Route::name('catalogs.')->group(function () {
         $api = false;
         require __DIR__.'/catalogs.php';

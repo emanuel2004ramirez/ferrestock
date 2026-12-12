@@ -94,6 +94,6 @@ class PurchaseController extends Controller
 
     private function completed(PurchaseRequest $request, int $purchase, array $result, int $status = 200): JsonResponse|RedirectResponse
     {
-        return $request->is('api/*') ? response()->json($result,$status) : redirect()->route('purchases.show',$purchase)->with('status','Compra actualizada.');
+        return $request->is('api/*') ? response()->json($result, $status) : redirect()->route('purchases.show', $purchase)->with('status', 'Compra actualizada.');
     }
 }

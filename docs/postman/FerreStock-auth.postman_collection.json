@@ -99,6 +99,18 @@
     {
       "key": "operation_key",
       "value": ""
+    },
+    {
+      "key": "sale_id",
+      "value": ""
+    },
+    {
+      "key": "sale_line_id",
+      "value": ""
+    },
+    {
+      "key": "public_id",
+      "value": ""
     }
   ],
   "auth": {
@@ -2002,6 +2014,142 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Despachos, entregas y ticket",
+      "item": [
+        {
+          "name": "Cola de despachos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/despachos?location_id={{location_id}}&status=ready&q=&page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Despachos pendientes, en preparación, listos o parciales. Un operador de bodega solo ve sus ubicaciones y caja solo las tiendas. Filtros opcionales: location_id, status, q (referencia, turno o número de venta) y page."
+          }
+        },
+        {
+          "name": "Preparar despacho",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/{{dispatch_id}}/preparar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Pasa el despacho de pending a preparing. Requiere operar la ubicación del despacho."
+          }
+        },
+        {
+          "name": "Marcar despacho listo",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/{{dispatch_id}}/listo",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Pasa el despacho de preparing a ready."
+          }
+        },
+        {
+          "name": "Registrar entrega parcial o final",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/{{dispatch_id}}/entregas",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{operation_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Cantidades en unidad base indexadas por el ID de la línea del despacho. El encabezado Idempotency-Key permite reintentar sin entregar dos veces. Rechaza líneas de otro despacho y cantidades que superen lo pendiente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantities\": {\n    \"{{dispatch_line_id}}\": \"1\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POS: cobrar con entrega inmediata",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/pos/{{sale_id}}/confirmar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{operation_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Con immediate=true la venta se cobra y se entrega en el mismo paso. Solo admite asignaciones a una tienda. Reintenta con la misma Idempotency-Key.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allocations\": {\n    \"{{sale_line_id}}\": {\n      \"{{location_id}}\": \"1\"\n    }\n  },\n  \"cash\": \"10.00\",\n  \"immediate\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consultar ticket público (sin token)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/tickets/{{public_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Pública y limitada. Devuelve solo la referencia y el estado del despacho. Un identificador desconocido o mal formado responde 404.",
+            "auth": {
+              "type": "noauth"
             }
           }
         }

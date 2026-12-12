@@ -56,9 +56,9 @@ class PosController extends Controller
         $convert = $request->routeIs('*pos.convert');
         $document = $convert ? Quote::findOrFail($id) : Sale::findOrFail($id);
         $tender = $payments->tender($document->total, $request->validated());
-        $args = [$id, $request->validated('allocations'), $tender, $request->validated('request_key')];
+        $args = [$id, $request->validated('allocations'), $tender, $request->validated('request_key'), $request->boolean('immediate')];
         $receipt = $convert ? $this->sales->convertQuote(...$args) : $this->sales->confirm(...$args);
 
-        return $request->is('api/*') ? response()->json(['data' => $receipt]) : to_route('pos.index')->with('receipt',$receipt);
+        return $request->is('api/*') ? response()->json(['data' => $receipt]) : to_route('pos.index')->with('receipt', $receipt);
     }
 }

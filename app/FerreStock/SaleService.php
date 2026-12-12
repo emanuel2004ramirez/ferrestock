@@ -50,9 +50,9 @@ class SaleService
         }, $key, [$id, $allocations, $payments, $immediate]);
     }
 
-    public function convertQuote(int $id, array $allocations, array $payments, string $key): array
+    public function convertQuote(int $id, array $allocations, array $payments, string $key, bool $immediate = false): array
     {
-        return $this->operations->run('quote.convert', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $key) {
+        return $this->operations->run('quote.convert', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $key, $immediate) {
             $quote = Quote::findOrFail($id);
             RuleViolation::ensure($quote->status === 'accepted' && $quote->valid_until->isFuture(), 'Se requiere una cotización aceptada y vigente.');
             $sale = Sale::create(['customer_id' => $quote->customer_id, 'quote_id' => $id, 'status' => 'draft']);
@@ -64,11 +64,11 @@ class SaleService
                 $mapped[$sold->id] = $allocations[$line->id];
             }
             RuleViolation::ensure(count($allocations) === count($mapped) && $this->pricing->total($sale->saleLines) === $quote->total, 'Las asignaciones o el importe no coinciden con la cotización.');
-            $result = $this->confirmSale($sale, $mapped, $payments, false, $key);
+            $result = $this->confirmSale($sale, $mapped, $payments, $immediate, $key);
             $quote->update(['status' => 'converted']);
 
             return $result;
-        }, $key, [$id, $allocations, $payments]);
+        }, $key, [$id, $allocations, $payments, $immediate]);
     }
 
     private function confirmSale(Sale $sale, array $allocations, array $payments, bool $immediate, string $key): array
@@ -91,7 +91,7 @@ class SaleService
                 $quantity = $this->inventory->quantity($line->product_id, $value);
                 $sum = Decimal::add($sum, $quantity);
                 $dispatch = $this->dispatch->assign($sale, $line, $place->id, $quantity);
-                $dispatches[$dispatch->id] = ['queue_number' => $dispatch->queue_number, 'queue_date' => $dispatch->queue_date, 'location_id' => $location, 'reference' => $dispatch->reference, 'public_id' => $dispatch->public_id];
+                $dispatches[$dispatch->id] = ['queue_number' => $dispatch->queue_number, 'queue_date' => $dispatch->queue_date, 'location_id' => $location, 'reference' => $dispatch->reference, 'public_id' => $dispatch->public_id, 'status' => $dispatch->status];
             }
             RuleViolation::ensure($sum === $line->base_quantity, 'La suma de reservas debe igualar lo vendido por línea.');
         }
@@ -106,6 +106,7 @@ class SaleService
                     $quantities[$detail->id] = $detail->reservation->quantity;
                 }
                 $this->dispatch->deliver($dispatchId, $quantities, hash('sha256', "immediate:$sale->id:$dispatchId:$key"));
+                $dispatches[$dispatchId]['status'] = 'delivered';
             }
         }
         $this->actor->audit($sale->getTable(), $sale->id, 'confirmed');
