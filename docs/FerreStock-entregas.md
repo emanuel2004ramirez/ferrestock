@@ -88,6 +88,18 @@ Una línea de otro despacho, una cantidad que supere lo pendiente o una clave de
 
 Todas las escrituras exigen request_key o el encabezado Idempotency-Key. Preparar reserva en el origen; despachar descuenta el físico del origen y deja la mercancía en tránsito; recibir suma al destino solo lo recibido; un retorno la devuelve al origen y una pérdida la da de baja sin mover existencias. Cada línea expone solicitado, despachado, en tránsito, recibido y resuelto. Las respuestas con permiso insuficiente son 403 y las violaciones de regla, 422.
 
+## Reasignaciones, anulaciones y devoluciones
+
+| Acción | Web | API | Quién |
+| --- | --- | --- | --- |
+| Listar y consultar ventas | GET /ventas, GET /ventas/{id} | GET /api/ventas, GET /api/ventas/{id} | Administración y caja. |
+| Reasignar reserva pendiente | POST /ventas/{id}/reasignaciones | igual con prefijo /api | Administración y caja. |
+| Cancelar unidades pendientes | POST /ventas/{id}/cancelaciones | igual con prefijo /api | Administración. Requiere motivo. |
+| Anular venta sin entregas | POST /ventas/{id}/anular | igual con prefijo /api | Administración. Requiere motivo. |
+| Devolver desde una entrega | POST /ventas/{id}/devoluciones | igual con prefijo /api | Administración. Requiere motivo. |
+
+Todas las escrituras exigen request_key o Idempotency-Key. La devolución indica la entrega original, la ubicación que recibe y, por línea, cantidad y estado (fit o damaged); la apta vuelve a existencia disponible y la dañada se registra como dañada. El reembolso, completo o menor, se reparte entre los pagos originales en orden y nunca supera lo aplicado por pago ni el valor devuelto. Una devolución mayor a lo entregado, una línea de otra entrega o una anulación con entregas responden 422 sin modificar existencias. Las cancelaciones, devoluciones y reembolsos se conservan y se muestran en el detalle de la venta.
+
 ## Evidencia y límites
 
 - PHPUnit sobre SQLite en memoria con entorno testing y configuración equivalente de sesión, cola y caché. 67 pruebas, 66 aprobadas, 829 aserciones, cero fallos. Una omitida por requerir la restricción ck_stocks en InnoDB. Se usó el ejecutable de PHPUnit con --no-configuration por un error de lectura del bootstrap en Windows.

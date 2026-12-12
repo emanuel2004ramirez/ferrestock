@@ -35,6 +35,9 @@
                 if ($canStock) {
                     $operations[] = ['label' => 'Compras', 'url' => route('purchases.index'), 'active' => request()->routeIs('purchases.*')];
                 }
+                if (in_array($user->role, ['admin', 'cashier'], true)) {
+                    $operations[] = ['label' => 'Ventas', 'url' => route('sales.index'), 'active' => request()->routeIs('sales.*')];
+                }
                 $operations[] = ['label' => 'Despachos', 'url' => route('dispatches.index'), 'active' => request()->routeIs('dispatches.*')];
                 if ($canStock) {
                     $operations[] = ['label' => 'Traslados', 'url' => route('transfers.index'), 'active' => request()->routeIs('transfers.*')];

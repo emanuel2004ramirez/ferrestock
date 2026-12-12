@@ -310,6 +310,43 @@ class Queries
         return $this->assignments[$user->id] ??= LocationUser::where('user_id', $user->id)->pluck('location_id')->map(fn ($id) => (int) $id)->all();
     }
 
+    /**
+     * Ventas confirmadas o anuladas para consultar y ajustar. Disponible para administración y caja.
+     */
+    public function confirmedSales(?string $status = null, int $page = 1, ?string $search = null): LengthAwarePaginator
+    {
+        $this->actor->authorize(['admin', 'cashier']);
+
+        return Sale::whereIn('status', ['confirmed', 'voided'])->with('customer:id,name')
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($search !== null && $search !== '', fn ($q) => $q->where(fn ($group) => $group
+                ->when(ctype_digit($search), fn ($numeric) => $numeric->orWhere('id', (int) $search))
+                ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', '%'.$search.'%'))))
+            ->latest('id')->paginate(25, ['*'], 'page', $page);
+    }
+
+    /**
+     * Venta con reservas, entregas, devoluciones, cancelaciones y pagos con sus reembolsos.
+     */
+    public function sale(int $id): Sale
+    {
+        $this->actor->authorize(['admin', 'cashier']);
+
+        return Sale::whereIn('status', ['confirmed', 'voided'])->with([
+            'customer:id,name',
+            'saleLines.reservations.location:id,name',
+            'dispatches.location:id,name',
+            'dispatches.deliveries.deliveryLines.dispatchLine',
+            'dispatches.deliveries.deliveryLines.salesReturnLines',
+            'dispatches.deliveries.salesReturns.location:id,name',
+            'dispatches.deliveries.salesReturns.salesReturnLines',
+            'dispatches.deliveries.salesReturns.refunds',
+            'payments.refunds',
+            'cancellations.cancellationLines',
+            'cancellations.refunds',
+        ])->findOrFail($id);
+    }
+
     private function limitLocations(Builder $query, User $user, ?int $location, string $column = 'location_id'): void
     {
         if ($location !== null) {

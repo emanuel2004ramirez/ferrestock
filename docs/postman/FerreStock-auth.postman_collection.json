@@ -143,6 +143,21 @@
       "key": "transfer_key",
       "value": "traslado-0001",
       "type": "string"
+    },
+    {
+      "key": "reservation_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "delivery_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "delivery_line_id",
+      "value": "1",
+      "type": "string"
     }
   ],
   "auth": {
@@ -2370,6 +2385,143 @@
               }
             ],
             "description": "Solo administración y solo en requested o preparing. En tránsito se resuelve con recepción, retorno o pérdida (422)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reasignaciones, anulaciones y devoluciones",
+      "item": [
+        {
+          "name": "Listar ventas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/ventas?status=confirmed&q=&page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Ventas confirmadas o anuladas. Administración y caja; bodega recibe 403."
+          }
+        },
+        {
+          "name": "Consultar venta",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/ventas/{{sale_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Cantidades vendidas, entregadas, canceladas, devueltas y pendientes; reservas por ubicación; entregas con lo devolvible; pagos con lo reembolsado; historial de cancelaciones y devoluciones; y actions según rol y estado."
+          }
+        },
+        {
+          "name": "Reasignar reserva pendiente",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ventas/{{sale_id}}/reasignaciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{adjustment_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Administración o caja. Mueve cantidad pendiente de una reserva a otra ubicación y genera un despacho por preparar. Lo ya entregado no se mueve; exceder lo pendiente retorna 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reservation_id\": \"{{reservation_id}}\",\n  \"destination_id\": \"{{destination_id}}\",\n  \"quantity\": \"2\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancelar unidades pendientes",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ventas/{{sale_id}}/cancelaciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{adjustment_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración. quantities usa el id de la reserva. Libera la reserva y reembolsa su valor a los pagos originales. Requiere motivo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Sin existencias\",\n  \"quantities\": {\n    \"{{reservation_id}}\": \"2\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular venta sin entregas",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ventas/{{sale_id}}/anular",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{adjustment_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración. Con entregas retorna 422: se cancelan pendientes y se registra devolución. Requiere motivo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Cliente desistió\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar devolución",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ventas/{{sale_id}}/devoluciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{adjustment_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Solo administración. Parte de la entrega original (delivery_id) y de sus líneas (delivery_line_id). condition: fit (apta, vuelve a disponible) o damaged (dañada). refund es opcional y no puede superar el valor devuelto; si falta se reembolsa el valor completo. La respuesta lista cada reembolso con su payment_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delivery_id\": \"{{delivery_id}}\",\n  \"location_id\": \"{{location_id}}\",\n  \"reason\": \"Producto defectuoso\",\n  \"refund\": \"5.00\",\n  \"items\": [\n    {\n      \"delivery_line_id\": \"{{delivery_line_id}}\",\n      \"quantity\": \"1\",\n      \"condition\": \"damaged\"\n    }\n  ]\n}"
+            }
           }
         }
       ]
