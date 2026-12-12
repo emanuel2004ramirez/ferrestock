@@ -1,0 +1,14 @@
+interface:
+  display_name: ISC305
+  short_description: CRUD Laravel SSR y API con arquitectura del curso
+  default_prompt: Usa $isc305 para desarrollar una funcionalidad Laravel con SSR,
+    API protegida, auditoría y relaciones.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true
