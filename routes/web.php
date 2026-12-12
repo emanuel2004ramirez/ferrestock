@@ -1,0 +1,37 @@
+<?php
+
+use App\Http\Controllers\InicioController;
+use App\Http\Controllers\LoginController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return redirect()->route('login');
+});
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'create'])
+        ->name('login');
+    Route::post('/login', [LoginController::class, 'store'])
+        ->middleware('throttle:6,1,web-login')
+        ->name('login.store');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::name('catalogs.')->group(function () {
+        $api = false;
+        require __DIR__.'/catalogs.php';
+    });
+
+    Route::get('/inicio', InicioController::class)->name('inicio');
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
+    Route::middleware('can:manage-users')->prefix('usuarios')->name('users.')->group(function () {
+        Route::get('/', [UserController::class, 'index'])->name('index');
+        Route::get('/crear', [UserController::class, 'create'])->name('create');
+        Route::post('/', [UserController::class, 'store'])->name('store');
+        Route::get('/{user}/acceso', [UserController::class, 'edit'])->name('edit');
+        Route::patch('/{user}/acceso', [UserController::class, 'update'])->name('update');
+        Route::get('/{user}/auditoria', [UserController::class, 'audit'])->name('audit');
+    });
+});

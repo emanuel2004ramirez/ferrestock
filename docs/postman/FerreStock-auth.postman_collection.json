@@ -1,0 +1,1491 @@
+{
+  "info": {
+    "name": "FerreStock · Autenticación",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "user_id",
+      "value": ""
+    },
+    {
+      "key": "catalog_id",
+      "value": ""
+    },
+    {
+      "key": "warehouse_user_id",
+      "value": ""
+    },
+    {
+      "key": "assignment_id",
+      "value": ""
+    },
+    {
+      "key": "new_user_password",
+      "value": ""
+    },
+    {
+      "key": "unit_id",
+      "value": ""
+    },
+    {
+      "key": "product_id",
+      "value": ""
+    },
+    {
+      "key": "presentation_id",
+      "value": ""
+    },
+    {
+      "key": "customer_id",
+      "value": ""
+    },
+    {
+      "key": "provider_id",
+      "value": ""
+    },
+    {
+      "key": "product_provider_id",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/login",
+        "description": "Devuelve 200 con un token de dos horas. Respuestas de error posibles: 401 por credenciales incorrectas, 422 por datos inválidos y 429 por exceso de intentos.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const email = pm.variables.get('email');",
+              "const password = pm.variables.get('password');",
+              "pm.request.body.update(JSON.stringify({ email, password }));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "    pm.environment.set('token', pm.response.json().token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Usuario autenticado",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/me",
+        "description": "Devuelve 200 con id, name y email o 401 si el token falta, venció o fue revocado.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/logout",
+        "description": "Devuelve 204 al revocar el token usado o 401 si el token no es válido.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code === 204) {",
+              "    pm.environment.unset('token');",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Usuarios y permisos",
+      "description": "Requiere un token de un administrador activo. Los demás roles reciben 403. Cambiar el acceso exige conservar al menos un administrador activo. Establece user_id antes de consultar o cambiar una cuenta.",
+      "item": [
+        {
+          "name": "Listar y filtrar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/usuarios?q=&role=warehouse&active=1&page=1"
+          }
+        },
+        {
+          "name": "Crear usuario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/usuarios",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Personal de bodega\",\n  \"email\": \"bodega@example.test\",\n  \"password\": \"{{new_user_password}}\",\n  \"role\": \"warehouse\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Ver usuario",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/usuarios/{{user_id}}"
+          }
+        },
+        {
+          "name": "Cambiar rol o estado",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/usuarios/{{user_id}}/acceso",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"cashier\",\n  \"active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consultar auditoría",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/usuarios/{{user_id}}/auditoria?action=access_changed&page=1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catálogos",
+      "description": "Inicia sesión con un administrador y guarda su token en la variable token de la colección. Usa los identificadores devueltos por la API en catalog_id y assignment_id. Las mutaciones requieren rol administrador. Un operario de bodega solo puede consultar sus ubicaciones asignadas.",
+      "item": [
+        {
+          "name": "Unidades",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades?active=1&page=1",
+                "description": "Agrega q para buscar por código o nombre. Retorna 401 sin token."
+              }
+            },
+            {
+              "name": "Ver registro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades/{{catalog_id}}",
+                "description": "Retorna 404 si no existe o está en la papelera. Para ubicaciones, retorna 403 si el operario no tiene acceso."
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades",
+                "description": "Retorna 201. Un código en uso o reservado en la papelera produce 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"M\",\n  \"name\": \"Metro\",\n  \"fractional\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar nombre",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades/{{catalog_id}}",
+                "description": "El código, la divisibilidad y el tipo de ubicación son permanentes.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nombre actualizado\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades/{{catalog_id}}",
+                "description": "Retorna 204. Una ubicación con reservas o traslados en curso retorna 422."
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades/papelera?page=1",
+                "description": "Requiere administrador."
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/unidades/{{catalog_id}}/restaurar",
+                "description": "Restablece el registro con su mismo código."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Categorías",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias?active=1&page=1",
+                "description": "Agrega q para buscar por código o nombre. Retorna 401 sin token."
+              }
+            },
+            {
+              "name": "Ver registro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias/{{catalog_id}}",
+                "description": "Retorna 404 si no existe o está en la papelera. Para ubicaciones, retorna 403 si el operario no tiene acceso."
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias",
+                "description": "Retorna 201. Un código en uso o reservado en la papelera produce 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"HERRA\",\n  \"name\": \"Herramientas\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar nombre",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias/{{catalog_id}}",
+                "description": "El código, la divisibilidad y el tipo de ubicación son permanentes.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nombre actualizado\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias/{{catalog_id}}",
+                "description": "Retorna 204. Una ubicación con reservas o traslados en curso retorna 422."
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias/papelera?page=1",
+                "description": "Requiere administrador."
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/categorias/{{catalog_id}}/restaurar",
+                "description": "Restablece el registro con su mismo código."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcas",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas?active=1&page=1",
+                "description": "Agrega q para buscar por código o nombre. Retorna 401 sin token."
+              }
+            },
+            {
+              "name": "Ver registro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas/{{catalog_id}}",
+                "description": "Retorna 404 si no existe o está en la papelera. Para ubicaciones, retorna 403 si el operario no tiene acceso."
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas",
+                "description": "Retorna 201. Un código en uso o reservado en la papelera produce 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"DEMO\",\n  \"name\": \"Marca de ejemplo\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar nombre",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas/{{catalog_id}}",
+                "description": "El código, la divisibilidad y el tipo de ubicación son permanentes.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nombre actualizado\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas/{{catalog_id}}",
+                "description": "Retorna 204. Una ubicación con reservas o traslados en curso retorna 422."
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas/papelera?page=1",
+                "description": "Requiere administrador."
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/marcas/{{catalog_id}}/restaurar",
+                "description": "Restablece el registro con su mismo código."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ubicaciones",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones?active=1&page=1&kind=warehouse",
+                "description": "Agrega q para buscar por código o nombre. Retorna 401 sin token."
+              }
+            },
+            {
+              "name": "Ver registro",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}",
+                "description": "Retorna 404 si no existe o está en la papelera. Para ubicaciones, retorna 403 si el operario no tiene acceso."
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones",
+                "description": "Retorna 201. Un código en uso o reservado en la papelera produce 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"BOD-EXT\",\n  \"name\": \"Bodega externa\",\n  \"kind\": \"warehouse\",\n  \"address\": \"Choluteca\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar nombre",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}",
+                "description": "El código, la divisibilidad y el tipo de ubicación son permanentes.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nombre actualizado\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}",
+                "description": "Retorna 204. Una ubicación con reservas o traslados en curso retorna 422."
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/papelera?page=1",
+                "description": "Requiere administrador."
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}/restaurar",
+                "description": "Restablece el registro con su mismo código."
+              }
+            },
+            {
+              "name": "Listar personal",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}/personal",
+                "description": "Lista las asignaciones vigentes de la ubicación."
+              }
+            },
+            {
+              "name": "Asignar personal",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}/personal",
+                "description": "Requiere personal activo con rol de bodega. Reactiva una asignación previamente retirada.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": {{warehouse_user_id}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Retirar personal",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/catalogos/ubicaciones/{{catalog_id}}/personal/{{assignment_id}}",
+                "description": "Registra el retiro en auditoría y deshabilita el acceso del operario. Retorna 204."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Productos",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/productos?q=CLA&active=1&page=1",
+                "description": "Busca por SKU o nombre con q. Usa category_id, brand_id y active para combinar filtros. Respuesta 401 sin token.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/productos/{{product_id}}",
+                "description": "Retorna 404 si el registro no existe o está en la papelera.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/productos",
+                "description": "Requiere administrador. Envía los decimales como cadenas. Guarda data.id en la variable correspondiente.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sku\": \"CLA-01\",\n  \"name\": \"Clavo\",\n  \"description\": \"Clavo de acero\",\n  \"unit_id\": {{unit_id}},\n  \"category_id\": null,\n  \"brand_id\": null,\n  \"price\": \"2.50\",\n  \"active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Actualizar",
+              "request": {
+                "method": "PATCH",
+                "url": "{{base_url}}/api/catalogos/productos/{{product_id}}",
+                "description": "Requiere administrador. Los identificadores permanentes no se pueden cambiar. Los datos de documentos guardados se conservan.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"name\":\"Clavo actualizado\",\"price\":\"3.00\"}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "url": "{{base_url}}/api/catalogos/productos/{{product_id}}",
+                "description": "Retorna 204. Las reservas vigentes de un producto bloquean este cambio.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar papelera",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/productos/papelera?page=1",
+                "description": "Requiere administrador. Acepta los filtros del listado.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/productos/{{product_id}}/restaurar",
+                "description": "Recupera el registro original con su identificador permanente.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Presentaciones",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/presentaciones?product_id={{product_id}}&page=1",
+                "description": "Filtra por product_id y active. q busca por código o nombre y por SKU o nombre del producto.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/presentaciones/{{presentation_id}}",
+                "description": "Retorna 404 si el registro no existe o está en la papelera.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/presentaciones",
+                "description": "Requiere administrador. Envía los decimales como cadenas. Guarda data.id en la variable correspondiente.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"product_id\": {{product_id}},\n  \"code\": \"CAJA\",\n  \"name\": \"Caja de doce\",\n  \"factor\": \"12\",\n  \"fractional\": false,\n  \"active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Actualizar",
+              "request": {
+                "method": "PATCH",
+                "url": "{{base_url}}/api/catalogos/presentaciones/{{presentation_id}}",
+                "description": "Requiere administrador. Los identificadores permanentes no se pueden cambiar. Los datos de documentos guardados se conservan.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"factor\":\"10\",\"name\":\"Caja de diez\",\"fractional\":false}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "url": "{{base_url}}/api/catalogos/presentaciones/{{presentation_id}}",
+                "description": "Retorna 204. Las reservas vigentes de un producto bloquean este cambio.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar papelera",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/presentaciones/papelera?page=1",
+                "description": "Requiere administrador. Acepta los filtros del listado.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/presentaciones/{{presentation_id}}/restaurar",
+                "description": "Recupera el registro original con su identificador permanente.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clientes",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/clientes?kind=person&page=1",
+                "description": "Usa q para buscar por código o nombre y los filtros correspondientes al catálogo.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/clientes/{{customer_id}}",
+                "description": "Retorna 404 si el registro está en papelera.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/clientes",
+                "description": "Requiere administrador. Guarda data.id. Un código o par duplicado, incluso en papelera, retorna 422.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"CLI\",\n  \"name\": \"Cliente de ejemplo\",\n  \"kind\": \"person\",\n  \"tax_id\": \"000123\",\n  \"email\": \"cliente@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar",
+              "request": {
+                "method": "PATCH",
+                "url": "{{base_url}}/api/catalogos/clientes/{{customer_id}}",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"kind\": \"business\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "url": "{{base_url}}/api/catalogos/clientes/{{customer_id}}",
+                "description": "Retorna 204.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/clientes/papelera",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/clientes/{{customer_id}}/restaurar",
+                "description": "Restablece el registro original.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Proveedores",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/proveedores?page=1",
+                "description": "Usa q para buscar por código o nombre y los filtros correspondientes al catálogo.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/proveedores/{{provider_id}}",
+                "description": "Retorna 404 si el registro está en papelera.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/proveedores",
+                "description": "Requiere administrador. Guarda data.id. Un código o par duplicado, incluso en papelera, retorna 422.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"PRO\",\n  \"name\": \"Proveedor de ejemplo\",\n  \"tax_id\": \"000456\",\n  \"email\": \"proveedor@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar",
+              "request": {
+                "method": "PATCH",
+                "url": "{{base_url}}/api/catalogos/proveedores/{{provider_id}}",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ventas@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "url": "{{base_url}}/api/catalogos/proveedores/{{provider_id}}",
+                "description": "Retorna 204.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/proveedores/papelera",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/proveedores/{{provider_id}}/restaurar",
+                "description": "Restablece el registro original.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Productos por proveedor",
+          "item": [
+            {
+              "name": "Listar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor?product_id={{product_id}}&provider_id={{provider_id}}",
+                "description": "Usa q para buscar por código o nombre y los filtros correspondientes al catálogo.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Consultar",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor/{{product_provider_id}}",
+                "description": "Retorna 404 si el registro está en papelera.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Crear",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor",
+                "description": "Requiere administrador. Guarda data.id. Un código o par duplicado, incluso en papelera, retorna 422.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"product_id\": {{product_id}},\n  \"provider_id\": {{provider_id}},\n  \"supplier_sku\": \"PRO-321\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Editar",
+              "request": {
+                "method": "PATCH",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor/{{product_provider_id}}",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplier_sku\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "Enviar a papelera",
+              "request": {
+                "method": "DELETE",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor/{{product_provider_id}}",
+                "description": "Retorna 204.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Listar papelera",
+              "request": {
+                "method": "GET",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor/papelera",
+                "description": "Requiere administrador.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Restaurar",
+              "request": {
+                "method": "POST",
+                "url": "{{base_url}}/api/catalogos/producto-proveedor/{{product_provider_id}}/restaurar",
+                "description": "Restablece el registro original.",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
