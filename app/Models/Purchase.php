@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Purchase extends ModelBase
 {
+    public const STATES = ['draft' => 'Borrador', 'approved' => 'Aprobada', 'received' => 'Recibida', 'cancelled' => 'Cancelada'];
+
     protected $table = 'purchases';
 
     protected $fillable = ['provider_id', 'status', 'reason'];

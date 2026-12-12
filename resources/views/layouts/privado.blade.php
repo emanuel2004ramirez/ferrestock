@@ -25,6 +25,10 @@
                 </a>
             @endcan
             @if ($user->active)
+                @if(in_array($user->role, ['admin','warehouse'], true))
+                    <a href="{{ route('purchases.index') }}" @if(request()->routeIs('purchases.*')) aria-current="page" @endif>Compras</a>
+                @endif
+                <a href="{{ route('inventory.index') }}" @if(request()->routeIs('inventory.*')) aria-current="page" @endif>Inventario</a>
                 @foreach (\App\Http\Controllers\CatalogController::MODULES as $slug => [, $label])
                     @continue($user->role !== 'admin' && in_array($slug, ['proveedores', 'producto-proveedor'], true))
                     @continue($user->role === 'warehouse' && $slug === 'clientes')

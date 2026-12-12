@@ -1,9 +1,17 @@
 {
   "info": {
-    "name": "FerreStock · Autenticación",
+    "name": "FerreStock · API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
+    {"key":"purchase_id","value":""},
+    {"key":"purchase_line_id","value":""},
+    {"key":"receipt_id","value":""},
+    {"key":"purchase_request_key","value":""},
+    {
+      "key": "adjustment_key",
+      "value": ""
+    },
     {
       "key": "base_url",
       "value": "http://127.0.0.1:8000"
@@ -63,6 +71,34 @@
     {
       "key": "product_provider_id",
       "value": ""
+    },
+    {
+      "key": "location_id",
+      "value": ""
+    },
+    {
+      "key": "dispatch_id",
+      "value": ""
+    },
+    {
+      "key": "barcode",
+      "value": ""
+    },
+    {
+      "key": "bin_id",
+      "value": ""
+    },
+    {
+      "key": "qr_token",
+      "value": ""
+    },
+    {
+      "key": "dispatch_line_id",
+      "value": ""
+    },
+    {
+      "key": "operation_key",
+      "value": ""
     }
   ],
   "auth": {
@@ -76,6 +112,268 @@
     ]
   },
   "item": [
+    {
+      "name": "Compras y recepciones",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Listar compras",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/compras?status=approved",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Crear borrador",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/compras",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider_id\": \"{{provider_id}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id}}\",\n      \"quantity\": \"10\",\n      \"unit_cost\": \"7.50\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Consultar compra",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Editar borrador",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider_id\": \"{{provider_id}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id}}\",\n      \"quantity\": \"10\",\n      \"unit_cost\": \"7.50\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Aprobar compra",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}/aprobar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Recibir por ubicación",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}/recepciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{purchase_request_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"location_id\": \"{{location_id}}\",\n  \"quantities\": {\n    \"{{purchase_line_id}}\": \"3\"\n  }\n}"
+            },
+            "description": "Define una clave para esta operación y conserva su valor al reintentar la misma solicitud."
+          }
+        },
+        {
+          "name": "Revertir recepción",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}/recepciones/{{receipt_id}}/revertir",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{purchase_request_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Recepción registrada por error\"\n}"
+            },
+            "description": "Define una clave para esta operación y conserva su valor al reintentar la misma solicitud."
+          }
+        },
+        {
+          "name": "Cancelar compra",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/compras/{{purchase_id}}/cancelar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{purchase_request_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Compra cancelada por administración\"\n}"
+            },
+            "description": "Define una clave para esta operación y conserva su valor al reintentar la misma solicitud."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventario y ajustes",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Existencias por producto y ubicación",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/inventario?product_id={{product_id}}&location_id={{location_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Historial de movimientos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/inventario/movimientos?location_id={{location_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Configurar mínimo",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/inventario/minimo",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"location_id\": \"{{location_id}}\",\n  \"quantity\": \"3\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar ajuste",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/inventario/ajustes",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{adjustment_key}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"{{product_id}}\",\n  \"location_id\": \"{{location_id}}\",\n  \"kind\": \"count\",\n  \"quantity\": \"12\",\n  \"reason\": \"Conteo físico\"\n}"
+            },
+            "description": "Define adjustment_key para cada ajuste. Reutiliza su valor al reintentar la misma operación."
+          }
+        }
+      ]
+    },
     {
       "name": "Login",
       "request": {
@@ -1486,6 +1784,238 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Imágenes, códigos, posiciones y entregas",
+      "item": [
+        {
+          "name": "Reemplazar imagen",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/catalogos/productos/{{product_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Selecciona JPEG, PNG o WebP hasta 5 MB. El producto conserva su imagen en papelera.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "_method",
+                  "type": "text",
+                  "value": "PATCH"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Asignar código",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/api/catalogos/presentaciones/{{presentation_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Usa texto. Un duplicado o dígito incorrecto devuelve 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"{{barcode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consultar precio por código",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/catalogos/presentaciones/barras/{{barcode}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": ""
+          }
+        },
+        {
+          "name": "Registrar posición",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ubicaciones/{{location_id}}/posiciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aisle\": \"A\",\n  \"shelf\": \"03\",\n  \"level\": \"02\",\n  \"position\": \"01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consultar posiciones",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/ubicaciones/{{location_id}}/productos/{{product_id}}/posiciones",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": ""
+          }
+        },
+        {
+          "name": "Ubicar o trasladar",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/ubicaciones/{{location_id}}/productos/{{product_id}}/mover",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Usa una clave nueva por operación y la misma si la reintentas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": null,\n  \"to\": \"{{bin_id}}\",\n  \"quantity\": \"1\",\n  \"key\": \"{{operation_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Turnos activos",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/turnos/{{location_id}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Emitir o renovar QR",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/{{dispatch_id}}/qr",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Copia token en qr_token local. No compartas el valor. Invalida el anterior."
+          }
+        },
+        {
+          "name": "Revocar QR",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/despachos/{{dispatch_id}}/qr",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": ""
+          }
+        },
+        {
+          "name": "Validar sin entregar",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/qr/validar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "403 si falta permiso. 422 si el código ya no es válido.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qr_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Confirmar cantidades en unidad base",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/despachos/qr/confirmar",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Tras una parcial, emite otro QR para el saldo pendiente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qr_token}}\",\n  \"quantities\": {\n    \"{{dispatch_line_id}}\": \"1\"\n  },\n  \"key\": \"{{operation_key}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{token}}",
+            "type": "string"
+          }
+        ]
+      }
     }
   ]
 }

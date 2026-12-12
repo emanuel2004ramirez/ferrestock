@@ -1,8 +1,11 @@
 <?php
 
+use App\FerreStock\RuleViolation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -16,6 +19,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('inicio'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (RuleViolation $exception, Request $request): JsonResponse|RedirectResponse|null {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            if ($request->routeIs('purchases.*')) {
+                return back()->withInput()->withErrors(['purchase' => $exception->getMessage()]);
+            }
+
+            return null;
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

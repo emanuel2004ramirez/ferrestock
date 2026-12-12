@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\FerreStock\Actor;
 use App\FerreStock\Ai\Assistant;
+use App\FerreStock\BinService;
 use App\FerreStock\Catalog;
 use App\FerreStock\DispatchService;
 use App\FerreStock\DraftLifecycle;
@@ -18,6 +19,7 @@ use App\FerreStock\TransferService;
 use App\FerreStock\UserService;
 use App\Models\Adjustment;
 use App\Models\AuditLog;
+use App\Models\BinAllocation;
 use App\Models\Customer;
 use App\Models\DeliveryLine;
 use App\Models\Dispatch;
@@ -36,6 +38,7 @@ use App\Models\Refund;
 use App\Models\Sale;
 use App\Models\SaleLine;
 use App\Models\Stock;
+use App\Models\StorageBin;
 use App\Models\TransferLine;
 use App\Models\Unit;
 use App\Models\User;
@@ -123,6 +126,52 @@ class FerreStockTest extends TestCase
         });
     }
 
+    public function test_bins_allocate_move_and_follow_physical_withdrawals(): void
+    {
+        $this->asAdmin(function () {
+            $bins = app(BinService::class);
+            $fields = StorageBin::factory()->raw();
+            $a = $bins->create($this->store, $fields);
+            $b = $bins->create($this->store, ['level' => '04'] + $fields);
+            $foreign = $bins->create($this->warehouse, $fields);
+            $this->assertRule(fn () => $bins->create($this->store, $fields));
+            $qty = BinAllocation::factory()->raw()['quantity'];
+            $bins->move($this->product, $this->store, null, $a, 28, 'place');
+            $bins->move($this->product, $this->store, $a, $b, 8, 'move');
+            $bins->move($this->product, $this->store, $a, $b, 8, 'move');
+            $this->assertSame(['20.0000', '8.0000'], array_column($bins->positions($this->product, $this->store), 'quantity'));
+            $other = $this->catalog->save(Product::class, ['sku' => 'OTRO', 'name' => 'Otro', 'unit_id' => Product::findOrFail($this->product)->unit_id, 'price' => 1]);
+            $this->stock->adjust($other, $this->store, 'initial', 1, 'Prueba', 'other');
+            $bins->move($other, $this->store, null, $a, $qty, 'place2');
+            $this->assertSame(2, StorageBin::findOrFail($a)->allocations()->count());
+            $this->assertRule(fn () => $bins->move($this->product, $this->store, $a, $foreign, 1, 'foreign'));
+            $this->assertRule(fn () => $bins->move($this->product, $this->store, null, $b, 3, 'over'));
+            $this->assertRule(fn () => $bins->move($this->product, $this->store, $b, $a, 9, 'short'));
+            $this->assertBalance($this->store, '30.0000', '0.0000');
+            $this->stock->adjust($this->product, $this->store, 'loss', 21, 'Pérdida', 'loss');
+            $this->assertSame(['7.0000'], array_column($bins->positions($this->product, $this->store), 'quantity'));
+            $this->assertBalance($this->store, '9.0000', '0.0000');
+        });
+    }
+
+    public function test_fractional_sales_in_metres_and_pounds_preserve_prices(): void
+    {
+        $this->asAdmin(function () {
+            foreach ([['M', 'Cable', '2.50', '5.00'], ['LB', 'Clavos', '1.50', '3.00']] as [$code,$name,$qty,$total]) {
+                $unit = $this->catalog->save(Unit::class, ['code' => $code, 'name' => $code, 'fractional' => true]);
+                $product = $this->catalog->save(Product::class, ['sku' => $code, 'name' => $name, 'price' => '2', 'unit_id' => $unit]);
+                $this->stock->adjust($product, $this->store, 'initial', 4, 'Inicial', $code);
+                $id = $this->sales->draft($this->customer, [['product_id' => $product, 'quantity' => $qty]]);
+                $line = SaleLine::where('sale_id', $id)->sole();
+                $this->sales->confirm($id, [$line->id => [$this->store => $qty]], [$this->cash($total)], 'sale'.$code, true);
+                $this->catalog->save(Product::class, ['price' => '3'], $product);
+                $this->assertSame([$qty.'00', $total, '2.00'], [$line->fresh()->delivered, $line->fresh()->subtotal, $line->fresh()->unit_price]);
+            }
+            $this->assertRule(fn () => $this->sale(0));
+            $this->assertRule(fn () => $this->sale(-1));
+        });
+    }
+
     public function test_indivisible_quantity_and_decimal_fraction_conversion(): void
     {
         $this->asAdmin(function () {
@@ -192,6 +241,40 @@ class FerreStockTest extends TestCase
             $this->assertSame($this->product, $line->fresh()->product->id);
             $this->assertRule(fn () => $this->sale(1));
         });
+    }
+
+    public function test_purchase_http_flow_scopes_receipts_and_compensates_before_cancellation(): void
+    {
+        $provider = $this->asAdmin(fn () => $this->catalog->save(Provider::class, ['code' => 'PR', 'name' => 'Proveedor de prueba']));
+        $this->actingAs($this->admin)->get('/compras')->assertOk()->assertSee('Guardar borrador');
+        $draft = ['provider_id' => $provider, 'items' => [['product_id' => $this->product, 'quantity' => '6', 'unit_cost' => '2.50']]];
+        $id = $this->postJson('/api/compras', $draft)->assertCreated()->json('purchase_id');
+        $path = '/api/compras/'.$id;
+        $draft['items'][0]['quantity'] = '8';
+        $this->putJson($path, $draft)->assertOk();
+        $this->get('/compras/'.$id)->assertOk()->assertSee('Editar borrador');
+        $this->postJson($path.'/aprobar')->assertOk();
+        $line = PurchaseLine::where('purchase_id', $id)->sole();
+        $worker = $this->user('warehouse');
+        $this->asAdmin(fn () => $this->catalog->save(LocationUser::class, ['location_id' => $this->warehouse, 'user_id' => $worker->id]));
+        $this->actingAs($worker);
+        $data = ['location_id' => $this->store, 'quantities' => [$line->id => '3'], 'request_key' => 'incoming'];
+        $this->postJson($path.'/recepciones', $data)->assertForbidden();
+        $data['location_id'] = $this->warehouse;
+        $receipt = $this->postJson($path.'/recepciones', $data)->assertOk()->json('receipt_id');
+        $this->postJson($path.'/recepciones', $data)->assertOk()->assertJsonPath('receipt_id', $receipt);
+        $data['quantities'][$line->id] = '6';
+        $data['request_key'] = 'too-many';
+        $this->postJson($path.'/recepciones', $data)->assertUnprocessable();
+        $this->get('/compras/'.$id)->assertOk()->assertSee('Registrar recepción')->assertDontSee('Revertir recepción');
+        $reason = ['reason' => 'Corrección', 'request_key' => 'undo'];
+        $this->postJson($path.'/recepciones/'.$receipt.'/revertir', $reason)->assertForbidden();
+        $this->actingAs($this->admin);
+        $this->postJson($path.'/cancelar', $reason)->assertUnprocessable();
+        $this->postJson($path.'/recepciones/'.$receipt.'/revertir', $reason)->assertOk();
+        $this->postJson($path.'/cancelar', $reason)->assertOk();
+        $this->assertBalance($this->warehouse, '10.0000', '0.0000');
+        $this->getJson($path)->assertOk()->assertJsonPath('data.status', 'cancelled')->assertJsonPath('data.purchase_lines.0.received', '0.0000');
     }
 
     public function test_purchase_receives_partially_and_compensates_without_deleting_receipt(): void
@@ -457,6 +540,30 @@ class FerreStockTest extends TestCase
         $this->assertRule(fn () => AuditLog::query()->touch());
         $this->assertRule(fn () => $stock->forceDelete());
         $this->assertBalance($this->store, '30.0000', '0.0000');
+    }
+
+    public function test_inventory_http_adjustments_are_idempotent_and_location_scoped(): void
+    {
+        $this->actingAs($this->admin)->get('/inventario')->assertOk()->assertSee('Clavo');
+        $this->get('/inventario/movimientos')->assertOk()->assertSee('Entrada inicial');
+        $pair = ['product_id' => $this->product, 'location_id' => $this->store];
+        $this->putJson('/api/inventario/minimo', $pair + ['quantity' => 8])->assertOk();
+        $payload = $pair + ['kind' => 'damage', 'reason' => 'Material quebrado', 'quantity' => 3];
+        $headers = ['Idempotency-Key' => 'damaged-box'];
+        $id = $this->postJson('/api/inventario/ajustes', $payload, $headers)->assertOk()->json('adjustment_id');
+        $this->postJson('/api/inventario/ajustes', $payload, $headers)->assertOk()->assertJsonPath('adjustment_id', $id);
+        $this->postJson('/api/inventario/ajustes', ['quantity' => 2] + $payload, $headers)->assertUnprocessable();
+        $this->assertBalance($this->store, '30.0000', '0.0000', '3.0000');
+        $this->getJson('/api/inventario?'.http_build_query($pair))->assertOk()
+            ->assertJsonPath('data.0.available', '27.0000')->assertJsonPath('data.0.minimum', '8.0000');
+        $worker = $this->user('warehouse');
+        $this->asAdmin(fn () => $this->catalog->save(LocationUser::class, ['location_id' => $this->warehouse, 'user_id' => $worker->id]));
+        Sanctum::actingAs($worker);
+        foreach (['/api/inventario', '/api/inventario/movimientos'] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.location_id', $this->warehouse);
+            $this->getJson($path.'?location_id='.$this->store)->assertForbidden();
+        }
+        $this->postJson('/api/inventario/ajustes', $payload, $headers)->assertForbidden();
     }
 
     public function test_damage_repair_count_and_transfer_cancellation_preserve_reservations(): void

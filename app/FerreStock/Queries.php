@@ -2,12 +2,14 @@
 
 namespace App\FerreStock;
 
+use App\Models\Adjustment;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Dispatch;
 use App\Models\Location;
 use App\Models\LocationUser;
+use App\Models\Movement;
 use App\Models\Presentation;
 use App\Models\Product;
 use App\Models\ProductProvider;
@@ -114,7 +116,7 @@ class Queries
     public function stock(?int $product = null, ?int $location = null, bool $belowMinimum = false, int $page = 1, ?string $search = null): LengthAwarePaginator
     {
         $user = $this->actor->authorize(['admin', 'cashier', 'warehouse'], $location);
-        $query = Stock::whereHas('product', fn ($q) => $q->whereNull('deleted_at')->where('active', true)
+        $query = Stock::with(['product:id,name,sku', 'location:id,name'])->whereHas('product', fn ($q) => $q->whereNull('deleted_at')->where('active', true)
             ->when($search !== null && $search !== '', fn ($products) => $products->where(fn ($group) => $group->where('sku', 'like', '%'.$search.'%')->orWhere('name', 'like', '%'.$search.'%'))))
             ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true));
         $this->limitLocations($query, $user, $location);
@@ -123,7 +125,20 @@ class Queries
             ->when($belowMinimum, fn ($q) => $q->whereRaw('physical - reserved - damaged < minimum'))
             ->orderBy('id')->paginate(25, ['*'], 'page', $page)
             ->through(fn (Stock $balance) => $balance->only(['product_id', 'location_id', 'physical', 'reserved', 'damaged', 'minimum'])
-                + ['available' => Inventory::available($balance)]);
+                + ['available' => Inventory::available($balance), 'product' => $balance->product, 'location' => $balance->location]);
+    }
+
+    public function movements(?int $product, ?int $location, int $page = 1, ?string $search = null): LengthAwarePaginator
+    {
+        $user = $this->actor->authorize(['admin', 'cashier', 'warehouse'], $location);
+        $query = Movement::with(['product:id,name,sku', 'location:id,name'])
+            ->select('movements.*')->addSelect(['reason' => Adjustment::withTrashed()->select('reason')
+            ->whereColumn('adjustments.id', 'movements.origin_id')->where('movements.origin_type', (new Adjustment)->getMorphClass())])
+            ->when($product, fn ($q) => $q->where('product_id', $product))
+            ->when($search !== null && $search !== '', fn ($q) => $q->whereHas('product', fn ($p) => $p->where(fn ($match) => $match->where('sku', 'like', '%'.$search.'%')->orWhere('name', 'like', '%'.$search.'%'))));
+        $this->limitLocations($query, $user, $location);
+
+        return $query->latest('id')->paginate(25, ['*'], 'page', $page);
     }
 
     public function availability(int $product, mixed $quantity): array
@@ -194,6 +209,16 @@ class Queries
         }
 
         return ['count' => $count, 'gross' => $gross, 'refunds' => $refunds, 'net' => bcsub($gross, $refunds, 2)];
+    }
+
+    /** @return list<array{number:int,status:string,location:string}> */
+    public function queue(int $location): array
+    {
+        return Dispatch::where('location_id', $location)->where('queue_date', now('America/Tegucigalpa')->toDateString())
+            ->whereNotNull('queue_number')->whereIn('status', ['pending', 'preparing', 'ready', 'partial'])
+            ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
+            ->with('location:id,name')->orderBy('queue_number')->get()
+            ->map(fn (Dispatch $dispatch) => ['number' => $dispatch->queue_number, 'status' => $dispatch->status, 'location' => $dispatch->location->name])->all();
     }
 
     public function ticket(string $publicId): ?array
