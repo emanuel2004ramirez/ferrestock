@@ -20,7 +20,7 @@ class UserSeeder extends Seeder
 {
     use SeedsBusinessData;
 
-    /** usuario => [nombre ficticio, rol, código de bodega]. La aplicación solo asigna ubicaciones a bodega. */
+    /** usuario => [nombre ficticio, rol, código de ubicación]. Solo bodega y pantalla llevan ubicación. */
     private const STAFF = [
         'caja01' => ['Carlos Mendoza', 'cashier', null],
         'caja02' => ['María Hernández', 'cashier', null],
@@ -28,6 +28,7 @@ class UserSeeder extends Seeder
         'bodega02' => ['Luis Rodríguez', 'warehouse', 'BOD-001'],
         'bodega03' => ['Daniel López', 'warehouse', 'BOD-002'],
         'bodega04' => ['Fernando García', 'warehouse', 'BOD-002'],
+        'pantalla01' => ['Pantalla de entregas', 'display', 'TDA-001'],
     ];
 
     public function run(UserService $users, Catalog $catalog): void

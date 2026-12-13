@@ -19,6 +19,7 @@ return [
         'bodega02' => env('SEED_BODEGA02_PASSWORD'),
         'bodega03' => env('SEED_BODEGA03_PASSWORD'),
         'bodega04' => env('SEED_BODEGA04_PASSWORD'),
+        'pantalla01' => env('SEED_PANTALLA01_PASSWORD'),
     ],
 
     // Autoriza explícitamente los datos ficticios cuando APP_ENV=production.

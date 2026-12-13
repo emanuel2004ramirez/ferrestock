@@ -21,6 +21,7 @@ Las contraseñas solo se leen de variables de entorno (`SEED_ADMIN_PASSWORD`, `S
 | caja01, caja02 | Carlos Mendoza, María Hernández | cashier | sin asignación (el sistema solo asigna bodegas al rol warehouse) |
 | bodega01, bodega02 | José Martínez, Luis Rodríguez | warehouse | BOD-001 |
 | bodega03, bodega04 | Daniel López, Fernando García | warehouse | BOD-002 |
+| pantalla01 | Pantalla de entregas | display | TDA-001 |
 
 - Sin administrador y sin `SEED_ADMIN_PASSWORD`, la carga se detiene. Si ya hay un administrador activo, se conserva.
 - Una cuenta de personal sin contraseña se crea **deshabilitada**. Para entregarla a la persona real:

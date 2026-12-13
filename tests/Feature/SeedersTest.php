@@ -58,7 +58,7 @@ class SeedersTest extends TestCase
         $this->assertSame(['BOD-001', 'BOD-002', 'TDA-001'], Location::orderBy('code')->pluck('code')->all());
         $this->assertSame(144, StorageBin::count());
         $this->assertSame(['CLI-001'], Customer::pluck('code')->all());
-        $this->assertSame(7, User::count());
+        $this->assertSame(8, User::count());
         $this->assertSame(0, Product::count() + Provider::count() + Stock::count());
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
@@ -88,7 +88,8 @@ class SeedersTest extends TestCase
         $this->seed();
         $user = User::where('email', 'bodega03@ferrestock.test')->sole();
         $this->assertSame(['BOD-002'], $user->locations->pluck('code')->all());
-        $this->assertSame(4, LocationUser::count());
+        $this->assertSame(5, LocationUser::count());
+        $this->assertSame(['TDA-001'], User::where('role', 'display')->sole()->locations->pluck('code')->all());
 
         $this->artisan('ferrestock:habilitar-usuario', ['email' => $user->email])
             ->expectsQuestion('Nombre completo', 'Persona Real')
@@ -117,7 +118,7 @@ class SeedersTest extends TestCase
 
         $this->seed();
 
-        $this->assertSame(7, User::count());
+        $this->assertSame(8, User::count());
         $this->assertSame($admin->password, $admin->fresh()->password);
         $this->assertTrue(Hash::check(self::CASHIER_PASSWORD, User::where('email', 'caja01@ferrestock.test')->value('password')));
         $this->assertFalse(User::where('email', 'nueva.persona@ferrestock.test')->sole()->active);
