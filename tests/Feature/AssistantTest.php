@@ -335,6 +335,7 @@ class AssistantTest extends TestCase
         Sanctum::actingAs($this->cashier);
         $this->postJson('/api/asistente/mensajes', ['message' => '¿bajo mínimo?'])->assertOk()->assertJsonPath('data.reply', 'Nada bajo el mínimo.');
         $this->getJson('/api/asistente')->assertOk()->assertJsonPath('data.enabled', true);
+        $this->deleteJson('/api/asistente')->assertOk()->assertJsonPath('data.thread', []);
     }
 
     /**

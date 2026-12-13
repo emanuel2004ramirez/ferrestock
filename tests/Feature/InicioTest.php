@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\FerreStock\Actor;
+use App\FerreStock\Catalog;
+use App\Models\Location;
+use App\Models\LocationUser;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -34,6 +38,33 @@ class InicioTest extends TestCase
             'bodega' => ['warehouse', 'Bodega'],
             'cuenta sin rol' => [null, 'Sin rol asignado'],
         ];
+    }
+
+    public function test_each_role_only_receives_the_chart_data_it_may_see(): void
+    {
+        $warehouse = User::factory()->create(['role' => 'warehouse', 'active' => true]);
+        app(Actor::class)->as(User::factory()->create(['role' => 'admin', 'active' => true]), 'console', function () use ($warehouse): void {
+            $catalog = app(Catalog::class);
+            $assigned = $catalog->save(Location::class, ['code' => 'B1', 'name' => 'Bodega asignada', 'kind' => 'warehouse']);
+            $catalog->save(Location::class, ['code' => 'B2', 'name' => 'Bodega ajena', 'kind' => 'warehouse']);
+            $catalog->save(LocationUser::class, ['location_id' => $assigned, 'user_id' => $warehouse->id]);
+        });
+
+        $this->actingAs($warehouse)->get(route('inicio'))
+            ->assertOk()
+            ->assertViewHas('sales', null)
+            ->assertViewHas('stock', fn (array $stock) => array_column($stock['locations'], 'name') === ['Bodega asignada']);
+
+        $this->actingAs(User::factory()->create(['role' => 'cashier', 'active' => true]))->get(route('inicio'))
+            ->assertOk()
+            ->assertViewHas('sales', fn (array $sales) => count($sales['days']) === 30 && $sales['count'] === 0)
+            ->assertViewHas('stock', fn (array $stock) => count($stock['locations']) === 2);
+
+        $this->actingAs(User::factory()->create(['role' => null, 'active' => true]))->get(route('inicio'))
+            ->assertOk()
+            ->assertViewHas('sales', null)
+            ->assertViewHas('stock', null)
+            ->assertDontSee('inicio-charts');
     }
 
     public function test_deactivated_user_with_an_existing_session_cannot_open_inicio(): void

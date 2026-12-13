@@ -72,7 +72,9 @@ class AssistantController extends Controller
 
     public function reset(Request $request): JsonResponse
     {
-        $request->session()->forget(self::THREAD);
+        if (! $request->is('api/*')) {
+            $request->session()->forget(self::THREAD);
+        }
 
         return response()->json(['data' => ['thread' => []]]);
     }

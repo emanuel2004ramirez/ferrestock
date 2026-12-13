@@ -1,0 +1,131 @@
+INFORME DE REVISIÓN COMPLETA, POSTMAN Y VERIFICACIÓN FINAL — FERRESTOCK
+Fecha: 2026-12-12   |   Laravel 13 / PHP 8.5 / PHPUnit 12 / Sanctum
+Alcance: revisión sin commits ni push, sin cambios de dependencias, sin migraciones nuevas, sin tocar la base de desarrollo.
+
+======================================================================
+0. RESUMEN EJECUTIVO
+======================================================================
+- Suite completa: 121 pruebas, 120 pasaron, 1 omitida (prueba InnoDB que exige una base MySQL cuyo nombre termine en _test). 1710 aserciones. Resultado real de la última ejecución.
+- Recorrido de negocio completo (compra -> recepción -> cotización aceptada -> venta + pago -> reservas -> despacho -> entrega -> devolución + reembolso, con reintentos idempotentes): PASA en la prueba nueva FullJourneyTest (2 pruebas, 107 aserciones).
+- Colección Postman completa (149 solicitudes) ejecutada contra un servidor local con base SQLite aislada: 148 pasaron; 1 omitida (subir imagen, necesita elegir archivo). Ver sección 6 sobre lo que significa «ejecutada».
+- Migraciones en MySQL Docker: las 51 migraciones aparecen como Ran; ninguna pendiente. Esquema idéntico al de una base recién migrada (0 diferencias en columnas de 53 tablas).
+- Error real encontrado y corregido: DELETE /api/asistente devolvía 500 (usaba la sesión en una ruta de API sin sesión). Corregido con prueba de regresión.
+- No se llamó a la API real de Gemini ni se usó ninguna clave.
+
+======================================================================
+1. ESTADO POR MÓDULO
+======================================================================
+Leyenda: [PROBADO] = con pruebas automáticas y/o ejecución real que pasaron; [IMPL.] = código presente, sin verificación propia en esta revisión; [INCOMPLETO]; [NO EXISTE].
+
+- Autenticación web (login/logout/sesión/roles): [PROBADO] AuthenticationTest + verificación en vivo (login incorrecto -> vuelve a /login; correcto -> /inicio; /inicio con sesión 200; logout -> /login; /inicio tras logout redirige a /login).
+- Autenticación API (login/me/logout, expiración 2 h, throttle 6/min, usuario inactivo, token revocado): [PROBADO] AuthenticationTest + corrida Postman real (401/422/204).
+- Usuarios, roles y permisos (gates manage-users, manage-catalogs, roles por operación, auditoría de acceso): [PROBADO] UserAdministrationTest + Postman real + pruebas 401/403 de FullJourneyTest.
+- Unidades, categorías, marcas, ubicaciones (+ personal asignado, papelera, restaurar): [PROBADO] CatalogTest + Postman real.
+- Productos, presentaciones, código de barras: [PROBADO] ProductCatalogTest + Postman real. Imagen del producto: [IMPL.] (cubierta por pruebas de catálogo, pero la solicitud Postman de subida no se ejecutó).
+- Clientes, proveedores, producto-proveedor: [PROBADO] ContactCatalogTest + Postman real.
+- Inventario, existencias, mínimos, ajustes y movimientos: [PROBADO] FerreStockTest + FullJourneyTest (existencias y suma de movimientos coherentes) + Postman real.
+- Traslados entre ubicaciones (solicitar, preparar, despachar, recibir, diferencia, cancelar): [PROBADO] TransferHttpTest + Postman real.
+- Compras y recepciones (borrador, edición, aprobación, recepción parcial por ubicación, reversa, cancelación, idempotencia): [PROBADO] FerreStockTest + FullJourneyTest + Postman real.
+- Cotizaciones: [INCOMPLETO por diseño] No existe endpoint HTTP para crear ni aceptar cotizaciones. Se crean con QuoteService (probado) y con el asistente (prepare_quote_draft + confirmar). Solo existe POST /api/pos/cotizaciones/{quote}/convertir. Verificado: conversión de una cotización aceptada. No existe UI/API de cotizaciones manual: decisión suya si se requiere.
+- POS, pagos y reservas (borrador, edición, cobro mixto con asignación por ubicación, cambio, reintento idempotente, convertir cotización): [PROBADO] FerreStockTest + FullJourneyTest + Postman real.
+- Despachos, turnos, entregas parciales/finales, ticket público, QR (emitir, validar, confirmar, revocar): [PROBADO] DispatchHttpTest + PickupApiTest + Postman real (incluye entrega parcial por QR).
+- Reasignaciones, cancelaciones de pendientes, anulación: [PROBADO] SaleAdjustmentsHttpTest + Postman real.
+- Devoluciones y reembolsos (apta/dañada, parcial, exceso, idempotencia): [PROBADO] FerreStockTest + FullJourneyTest + Postman real.
+- Reportes (ventas por fechas, más vendidos, existencias): [PROBADO] ReportsHttpTest + FullJourneyTest + Postman real.
+- Asistente Gemini: [PROBADO con Http::fake] AssistantTest (13 pruebas): respeta rol y ubicaciones, no bloquea POS/despachos si Gemini falla o está agotado/deshabilitado, confirmación de cotización con token. [NO PROBADO] llamada real a Gemini (no se usó la clave).
+- Interfaz Blade (vistas): [IMPL.] Cubierta de forma indirecta por pruebas de rutas web; no se hizo revisión visual en navegador.
+
+======================================================================
+2. PRUEBAS EJECUTADAS Y RESULTADO REAL
+======================================================================
+Base usada por PHPUnit: SQLite en memoria (phpunit.xml; TestCase aborta si no es SQLite :memory: o MySQL *_test). No se tocó la base de desarrollo.
+
+- Suite completa (php artisan test --compact): 121 pruebas | 120 pasadas | 1 omitida | 1710 aserciones | ~26 s.
+  Línea base antes de mis cambios: 119 pruebas, 118 pasadas, 1 omitida, 1601 aserciones.
+- Pruebas nuevas/cambiadas en esta revisión:
+  * tests/Feature/FullJourneyTest.php (nuevo): 2 pruebas, 107 aserciones, pasan.
+  * tests/Feature/AssistantTest.php: se amplió test_api_endpoint_is_authenticated_and_stateless con DELETE /api/asistente. Verificado que FALLA (500) sin la corrección y PASA con ella.
+- Omitida: prueba de la restricción ck_stocks en InnoDB; requiere una base MySQL de pruebas (nombre *_test) que no existe/no se creó. No se ejecutó contra ferrestock_db a propósito.
+- Pint: ejecutado solo sobre los 3 archivos PHP tocados -> passed.
+
+======================================================================
+3. RECORRIDO DE NEGOCIO, PASO A PASO (FullJourneyTest, base aislada)
+======================================================================
+1. Se crean por API unidad, producto (precio 10.00), tienda, bodega, cliente y proveedor (201). Unidad con código duplicado -> 422. Se asigna un operario de bodega a la bodega (200).
+2. Compra en borrador de 50 unidades a 6.00 -> aprobada.
+3. Recepción de 30 en bodega por el operario (reintento con la misma clave: mismo receipt_id y un solo Receipt; ubicación ajena -> 403). Recepción excesiva (99) -> 422. Recepción de 20 en tienda por administración -> compra en estado received.
+4. Existencias: bodega 30, tienda 20; suma de movimientos coincide con el stock.
+5. Cotización creada y aceptada con QuoteService (no existe endpoint HTTP).
+6. Conversión a venta con pago: sin Idempotency-Key -> 422 y no se crea venta; con clave y efectivo 60: total 50.00, cambio 10.00; reintento con la misma clave devuelve la misma venta (1 Sale, 1 Payment, 2 Reservations); cotización pasa a converted.
+7. Reservas: tienda 3 y bodega 2 (reservado, aún no descontado del físico).
+8. Despachos por API: preparar -> listo -> entregar. Tienda: entrega de 3 (reintento idempotente; entrega extra -> 422). Bodega: entrega parcial 1 (estado partial) y luego 1 (delivered). 3 filas Delivery.
+9. Existencias tras entregas: tienda 17, bodega 28.
+10. Devoluciones (solo administración; cajero -> 403): apta 1 -> reembolso 10.00 (reintento: mismo return_id, 1 SalesReturn, 1 Refund); dañada 1 -> reembolso 10.00; exceso 2 -> 422. Tienda: 19 físicas, 1 dañada.
+11. Reporte de ventas 200; pagos aplicados 50.00; reembolsos 20.00.
+12. Segunda prueba: sin token -> 401 (compras, pos, despachos, devoluciones); cajero -> 403 (compras, devoluciones, crear catálogo); bodega -> 403 (POS, reporte de ventas).
+Los mismos pasos se ejecutaron también por HTTP real con la colección Postman (sección 6).
+
+======================================================================
+4. LOGIN WEB, AUTENTICACIÓN API Y PERMISOS
+======================================================================
+- Web (servidor local sobre SQLite aislada, usuario creado solo allí; contraseña no impresa): GET /login 200; credenciales malas -> 302 /login; buenas -> 302 /inicio; /inicio 200; logout -> 302 /login; /inicio luego -> 302 /login.
+- API: login por rol (admin, cajero, bodega) 200 con token; /api/me 200; sin token 401; token inválido 401; credenciales malas 401; datos inválidos 422; logout 204 y token revocado -> 401.
+- Permisos (corrida real): cajero 403 en compras, usuarios, crear producto, devoluciones; bodega 403 en POS y reporte de ventas.
+- Límite de ritmo: la API limita a 60 solicitudes/min por usuario (middleware throttle:60,1,api-auth fijo en routes/api.php) y el login a 6/min. Una corrida completa de la colección (149 solicitudes) supera 60/min y recibe 429 si no se pausa (ver sección 8).
+
+======================================================================
+5. BASE MYSQL DOCKER Y BASE AISLADA
+======================================================================
+- Contenedor mysqlContenedor8 (mysql:8.0, activo, puerto 3306). Conexión mysql 127.0.0.1:3306, base ferrestock_db, servidor 8.0.44. Contraseña no mostrada.
+- php artisan migrate:status (solo lectura): 51 migraciones, todas Ran (lote 1); 0 pendientes. No se ejecutó migrate, migrate:fresh ni refresh.
+- Comparación de esquema (columnas de las 53 tablas) entre una base recién migrada (SQLite aislada) y MySQL information_schema: 0 diferencias, sin tablas de más ni de menos.
+- Conteos de filas en ferrestock_db (solo lectura) antes y después de la revisión, idénticos: users 3, locations 2, products 2, customers 2, providers 1, stocks 3, purchases 1, quotes 1, sales 2, dispatches 2, sales_returns 1, movements 10, personal_access_tokens 0.
+- Base aislada usada para recorridos y Postman: SQLite en archivo temporal (carpeta scratchpad de la sesión, fuera del repositorio), migrada desde cero, con 3 usuarios de prueba (@iso.test). Asistente deshabilitado y sin clave Gemini en esa ejecución.
+- INCIDENTE A REPORTAR: mi primer servidor de pruebas se levantó con «php artisan serve». Ese comando no respeta las variables de entorno que le pasé para la base aislada y apuntó a su .env (MySQL). Recibió únicamente intentos de login con usuarios inexistentes (401) y solicitudes sin token; los conteos de filas confirman que no hubo escrituras de negocio. Lo detuve y lo reemplacé por el servidor integrado de PHP (php -S) con variables de entorno, verificando que el login con usuarios aislados funcionaba (prueba de que usaba la base aislada). Ambos procesos fueron detenidos al final.
+
+======================================================================
+6. POSTMAN
+======================================================================
+Archivos (carpeta docs/postman/):
+- FerreStock-auth.postman_collection.json  (ACTUALIZADA, 149 solicitudes en 14 carpetas; la versión anterior queda en el historial de Git).
+- FerreStock-local.postman_environment.json (NUEVO; 86 variables; valores secretos vacíos).
+
+Cómo importar: Postman -> Import -> seleccionar ambos archivos -> elegir el entorno «FerreStock local».
+Variables a configurar antes de usar: base_url (por defecto http://127.0.0.1:8000), email/password (administrador), cashier_email/cashier_password, warehouse_email/warehouse_password, new_user_password (contraseña de ejemplo para el usuario que crea la colección). barcode trae un EAN-13 de ejemplo: cámbielo si repite la corrida. El resto (tokens, ids, claves de idempotencia, fechas de reporte) se llena solo.
+Sin credenciales reales, sin claves Gemini y sin tokens reales dentro de los archivos (verificado por búsqueda de patrones; los tokens en ejemplos aparecen como <token>).
+
+Contenido: 00 Autenticación (login admin/cajero/bodega con script que guarda token, me) | 01 Usuarios y permisos | 02 Catálogos (9 módulos: listar, crear, consultar, editar, papelera, restaurar, personal, código de barras, imagen) | 03 Compras y recepciones | 04 Inventario y ajustes | 05 Traslados | 06 POS y ventas | 07 Despachos y entregas | 08 Devoluciones y ajustes de venta | 09 Posiciones y QR | 10 Reportes | 11 Asistente | 12 Errores y permisos (401 sin token, 401 token inválido, 401/422 login, 403 cajero y bodega, 422 validación, 404) | 99 Cerrar sesión (logout + token revocado).
+Cada solicitud tiene descripción, script de pruebas (estado esperado, captura de ids, verificación de reintento idempotente) y, cuando se ejecutó, un ejemplo de respuesta real (éxito o error). Las solicitudes protegidas usan {{token}}; hay casos sin token, con token inválido y con rol no autorizado.
+
+QUÉ SE EJECUTÓ DE VERDAD: no se usó el cliente Postman (no está disponible aquí). Usé un ejecutor propio en Python que lee la MISMA especificación de la que se generó el JSON y ejecuta cada solicitud por HTTP contra el servidor aislado (mismas URL, cuerpos, encabezados, claves de idempotencia y capturas de ids). Resultado: 148 solicitudes OK, 1 omitida (subir imagen). Lo que NO está verificado: que los scripts JavaScript generados corran dentro de Postman (se generaron de la misma especificación y se validó que el JSON es correcto y que cada método+ruta existe en route:list, pero no se ejecutaron en Postman). Si algún script de captura falla en Postman, indíquelo y se ajusta.
+
+======================================================================
+7. ERRORES ENCONTRADOS Y CORREGIDOS
+======================================================================
+1) DELETE /api/asistente -> 500 «Session store not set on request» (la API no tiene sesión; el controlador siempre llamaba a session()). Corrección: solo limpia la sesión en rutas web y devuelve data.thread = [] en la API. Archivos: app/Http/Controllers/AssistantController.php, tests/Feature/AssistantTest.php.
+Otros archivos creados/modificados: tests/Feature/FullJourneyTest.php (nuevo), docs/postman/FerreStock-auth.postman_collection.json, docs/postman/FerreStock-local.postman_environment.json (nuevo), docs/informe-revision-final.txt (este informe).
+Fuera del repositorio: .env (antes de esta revisión, con su autorización) recibió GEMINI_CA_BUNDLE; storage/app/cacert.pem (ignorado por Git).
+No hubo cambios de modelos, migraciones, seeders, reglas de negocio ni dependencias.
+
+======================================================================
+8. PENDIENTES, RIESGOS Y DECISIONES SUYAS
+======================================================================
+a) Gemini real sin probar: no se hizo ninguna llamada real. Su .env tiene GEMINI_MODEL=gemini-2.5-flash, que la documentación marca como obsoleto (se recomendaba gemini-3.8-flash). Decida si lo cambia y haga una prueba manual con su clave. Si falta GEMINI_API_KEY o AI está deshabilitado, el asistente responde 503 y no afecta POS ni despachos (probado con Http::fake).
+b) Cotizaciones sin endpoints HTTP de alta/aceptación (solo servicio y asistente). Confirme si es intencional; implementar uno es una decisión de negocio/alcance.
+c) Límite de 60 solicitudes/min fijo en routes/api.php: una corrida completa del Runner de Postman sin pausa recibe 429. Use 1100 ms de pausa entre solicitudes o decida si el límite debe ser configurable.
+d) Inconsistencias menores de la API (no corregidas; cambiarlas alteraría contratos): asignar personal a una ubicación responde 200 (no 201); recepción de compra responde 200 (no 201); mover existencias a una posición responde 204; el filtro q de la cola de despachos documenta «número de venta» pero solo acepta números (id de venta o turno), no «V-13»; en la cola, q numérico también coincide con número de turno.
+e) Editar una compra o una venta en borrador reemplaza sus líneas y cambia los ids de línea (hay que volver a leerlos antes de recibir/cobrar). Es comportamiento actual, ahora documentado en Postman.
+f) Reglas observadas: una devolución no admite el mismo delivery_line_id dos veces en una solicitud (apta y dañada van en solicitudes separadas); una devolución dañada suma al físico y a dañados.
+g) No verificado: prueba InnoDB en MySQL (requiere crear una base *_test; no se hizo para no tocar su MySQL sin autorización), subida real de imagen, revisión visual de las vistas Blade en navegador, ejecución de los scripts dentro del cliente Postman, llamadas reales a Gemini, rendimiento/concurrencia.
+h) Las pruebas del recorrido usan SQLite; el comportamiento transaccional/bloqueos de MySQL (InnoDB) no se ejercitó salvo lo cubierto por la prueba omitida.
+
+======================================================================
+9. GIT STATUS FINAL (sin commits ni push)
+======================================================================
+ M app/Http/Controllers/AssistantController.php
+ M docs/postman/FerreStock-auth.postman_collection.json
+ M tests/Feature/AssistantTest.php
+?? docs/informe-revision-final.txt
+?? docs/postman/FerreStock-local.postman_environment.json
+?? tests/Feature/FullJourneyTest.php
+(Confirmado al cierre con git status. No se hizo commit ni push.)
