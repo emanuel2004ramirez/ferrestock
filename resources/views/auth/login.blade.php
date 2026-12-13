@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Iniciar sesión · FerreStock</title>
+    @include('layouts.partials.favicon')
     <link rel="stylesheet" href="{{ asset('login-ring.css') }}?v=2">
 </head>
 <body>
