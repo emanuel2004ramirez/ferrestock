@@ -33,7 +33,9 @@ if (root) {
         grid.append(element('caption', '', data.title));
         const head = element('tr');
         data.columns.forEach(column => head.append(element('th', '', column)));
-        grid.append(element('thead')).lastChild.append(head);
+        const thead = element('thead');
+        thead.append(head);
+        grid.append(thead);
         const body = element('tbody');
         data.rows.forEach(row => {
             const line = element('tr');
