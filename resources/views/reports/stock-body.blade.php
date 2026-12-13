@@ -1,3 +1,9 @@
+<div class="flex flex-wrap gap-2 print:hidden">
+    <a class="button button--secondary" href="{{ route('reports.stock', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV para Excel</a>
+    <button class="button button--secondary" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+</div>
+<p class="rounded-lg bg-zinc-50 p-4 dark:bg-zinc-800"><strong>{{ collect($totals)->sum('below_minimum') }}</strong> registros bajo el mínimo · <strong>{{ $rows->total() }}</strong> resultados de existencias</p>
+<p class="hidden print:block">Detalle de existencias · Página {{ $rows->currentPage() }} de {{ $rows->lastPage() }}</p>
 <div class="table-scroll" role="region" aria-label="Totales por ubicación" tabindex="0">
     <table class="data-table">
         <caption>Totales por ubicación (todos los productos que cumplen el filtro)</caption>
@@ -26,7 +32,7 @@
             @forelse ($rows as $row)
                 <tr>
                     <th scope="row">{{ $row['product']['sku'] }} · {{ $row['product']['name'] }}</th><td>{{ $row['location']['name'] }}</td>
-                    <td>{{ $row['physical'] }}</td><td>{{ $row['reserved'] }}</td><td>{{ $row['damaged'] }}</td><td>{{ $row['available'] }}</td><td>{{ $row['minimum'] }}</td>
+                    <td>{{ $row['physical'] }}</td><td>{{ $row['reserved'] }}</td><td>{{ $row['damaged'] }}</td><td @class(['font-semibold text-amber-800 dark:text-amber-300' => $row['available'] < $row['minimum']])>{{ $row['available'] }}</td><td>{{ $row['minimum'] }}</td>
                 </tr>
             @empty
                 <tr><td colspan="7">Sin existencias para esta consulta.</td></tr>

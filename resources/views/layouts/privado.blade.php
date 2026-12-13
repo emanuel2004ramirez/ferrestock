@@ -20,8 +20,8 @@
                 'url' => route('catalogs.index', $slug),
                 'active' => request()->route('catalog') === $slug,
             ];
-            $isAdmin = $user->role === 'admin';
-            $canStock = in_array($user->role, ['admin', 'warehouse'], true);
+            $isAdmin = $user->isAdmin();
+            $canStock = $user->hasRole('admin', 'warehouse');
 
             $operations = [];
             $catalogs = [];
@@ -29,16 +29,22 @@
             $settings = [];
 
             if ($user->active) {
-                if (in_array($user->role, ['admin', 'cashier'], true)) {
+                if ($user->hasRole('admin', 'cashier')) {
                     $operations[] = ['label' => 'Punto de venta', 'url' => route('pos.index'), 'active' => request()->routeIs('pos.*')];
                 }
                 if ($canStock) {
                     $operations[] = ['label' => 'Compras', 'url' => route('purchases.index'), 'active' => request()->routeIs('purchases.*')];
                 }
-                if (in_array($user->role, ['admin', 'cashier'], true)) {
+                if ($user->hasRole('admin', 'cashier')) {
                     $operations[] = ['label' => 'Ventas', 'url' => route('sales.index'), 'active' => request()->routeIs('sales.*')];
                 }
                 $operations[] = ['label' => 'Despachos', 'url' => route('dispatches.index'), 'active' => request()->routeIs('dispatches.*')];
+                if ($canStock) {
+                    $operations[] = ['label' => 'Validar ticket', 'url' => route('dispatches.lookup'), 'active' => request()->routeIs('dispatches.lookup', 'dispatches.inspect')];
+                }
+                if ($isAdmin) {
+                    $operations[] = ['label' => 'Pantalla de entregas', 'url' => route('display.index'), 'active' => request()->routeIs('display.*')];
+                }
                 if ($canStock) {
                     $operations[] = ['label' => 'Traslados', 'url' => route('transfers.index'), 'active' => request()->routeIs('transfers.*')];
                 }
@@ -98,7 +104,46 @@
             <span class="sr-only">Abrir menú</span>
             <svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <span class="flex-1"></span>
+        @php
+            $parents = [];
+            $currentPage = trim($__env->yieldContent('title'));
+            if (! request()->routeIs('inicio')) {
+                $parents[route('inicio')] = 'Inicio';
+            }
+            foreach ($groups as $links) {
+                foreach ($links as $link) {
+                    if ($link['active'] && $link['url'] !== url()->current()) {
+                        $parents[$link['url']] = $link['label'];
+                    }
+                }
+            }
+            $currentPage = match (true) {
+                request()->routeIs('catalogs.create') => 'Nuevo registro',
+                request()->routeIs('catalogs.edit') => 'Editar',
+                request()->routeIs('catalogs.trash') => 'Papelera',
+                request()->routeIs('catalogs.show') => 'Detalle',
+                request()->routeIs('catalogs.assignments') => 'Personal asignado',
+                default => $currentPage,
+            };
+            if (request()->routeIs('pos.index') && isset($sale)) {
+                $parents[route('pos.index')] = 'Punto de venta';
+                $currentPage = 'Venta pausada #'.$sale->id;
+            } elseif (request()->routeIs('pos.index') && isset($quote)) {
+                $parents[route('pos.index')] = 'Punto de venta';
+                $currentPage = 'Cotización #'.$quote->id;
+            }
+        @endphp
+        <nav class="min-w-0 flex-1 text-sm" aria-label="Ruta de navegación">
+            <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
+                @foreach ($parents as $url => $label)
+                    <li class="flex items-center gap-2">
+                        <a href="{{ $url }}" class="rounded-sm text-zinc-600 hover:text-zinc-950 hover:underline focus-visible:outline-2 dark:text-zinc-400 dark:hover:text-white">{{ $label }}</a>
+                        <span class="text-zinc-400 dark:text-zinc-600" aria-hidden="true">/</span>
+                    </li>
+                @endforeach
+                <li class="min-w-0 wrap-anywhere font-semibold text-zinc-900 dark:text-white" aria-current="page">{{ $currentPage }}</li>
+            </ol>
+        </nav>
         <details class="session-menu">
             <summary class="session-name">{{ $user->name }}</summary>
             <div class="session-dropdown">

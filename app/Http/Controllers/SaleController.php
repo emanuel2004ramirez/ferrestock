@@ -30,7 +30,7 @@ class SaleController extends Controller
         if ($request->is('api/*')) {
             return response()->json($rows->through(fn (Sale $sale): array => [
                 'id' => $sale->id, 'number' => 'V-'.$sale->id, 'status' => $sale->status, 'status_label' => SaleResource::STATUSES[$sale->status],
-                'total' => $sale->total, 'confirmed_at' => $sale->confirmed_at?->toIso8601String(), 'customer' => ['id' => $sale->customer_id, 'name' => $sale->customer->name],
+                'total' => $sale->total, 'fulfillment' => $sale->fulfillment(), 'confirmed_at' => $sale->confirmed_at?->toIso8601String(), 'customer' => ['id' => $sale->customer_id, 'name' => $sale->customer->name],
             ]));
         }
 

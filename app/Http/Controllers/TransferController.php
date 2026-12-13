@@ -41,7 +41,7 @@ class TransferController extends Controller
         $locations = Location::query()
             ->when($user->role === 'warehouse', fn ($q) => $q->whereHas('locationUsers', fn ($link) => $link->where('user_id', $user->id)))
             ->where('active', true)->orderBy('name')->pluck('name', 'id')->all();
-        $options = $user->role === 'admin' ? [
+        $options = $user->isAdmin() ? [
             'allLocations' => Location::where('active', true)->orderBy('name')->pluck('name', 'id')->all(),
             'products' => Product::where('active', true)->orderBy('sku')->get(['id', 'name', 'sku']),
         ] : [];

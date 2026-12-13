@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\InicioController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -21,11 +22,21 @@ Route::middleware('guest')->group(function () {
         ->name('login.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'restrict.display'])->group(function () {
     require __DIR__.'/inventory.php';
     require __DIR__.'/purchases.php';
+    Route::get('/compras/crear', [PurchaseController::class, 'create'])->name('purchases.create');
     require __DIR__.'/pos.php';
     require __DIR__.'/dispatches.php';
+    require __DIR__.'/display.php';
+    // Pantallas de ticket: solo web. La API ya expone despachos/{id}/qr, qr/validar y qr/confirmar.
+    Route::prefix('despachos')->name('dispatches.')->controller(DispatchController::class)->group(function (): void {
+        Route::get('validar', 'lookup')->name('lookup');
+        Route::post('validar', 'inspect')->name('inspect');
+        Route::post('validar/confirmar', 'confirm')->name('confirm');
+        Route::post('{dispatch}/ticket', 'issueTicket')->whereNumber('dispatch')->name('ticket.issue');
+        Route::delete('{dispatch}/ticket', 'revokeTicket')->whereNumber('dispatch')->name('ticket.revoke');
+    });
     require __DIR__.'/transfers.php';
     require __DIR__.'/sales.php';
     require __DIR__.'/reports.php';

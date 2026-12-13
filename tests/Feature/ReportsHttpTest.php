@@ -164,6 +164,18 @@ class ReportsHttpTest extends TestCase
         $this->assertCount(2, $this->getJson('/api/reportes/existencias')->assertOk()->json('data'));
     }
 
+    public function test_stock_export_preserves_location_permissions(): void
+    {
+        $this->actingAs($this->warehouseWorker);
+        $response = $this->get('/reportes/existencias?export=csv')
+            ->assertOk()->assertDownload('ferrestock-existencias.csv');
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('Bodega', $csv);
+        $this->assertStringNotContainsString('Tienda', $csv);
+        $this->get("/reportes/existencias?export=csv&location_id=$this->store")->assertForbidden();
+        $this->get('/reportes/ventas?export=csv')->assertForbidden();
+    }
+
     public function test_server_validation_rejects_bad_filters(): void
     {
         $this->actingAsSanctum($this->admin);

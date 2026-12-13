@@ -8,7 +8,7 @@ class PosRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->active && in_array($this->user()->role, ['admin', 'cashier'], true);
+        return $this->user()?->active && $this->user()->hasRole('admin', 'cashier');
     }
 
     protected function prepareForValidation(): void
@@ -16,15 +16,25 @@ class PosRequest extends FormRequest
         if ($this->hasHeader('Idempotency-Key')) {
             $this->merge(['request_key' => $this->header('Idempotency-Key')]);
         }
+        $clean = fn (array $plan) => array_map(fn ($row) => is_array($row) ? array_filter($row, fn ($value) => $value !== null && $value !== '') : $row, $plan);
+        $now = $this->input('immediate_allocations');
+        if (is_array($now)) {
+            $now = array_filter($clean($now), fn ($row) => $row !== []);
+            $this->merge(['immediate_allocations' => $now]);
+        }
         if (is_array($this->input('allocations'))) {
-            $this->merge(['allocations' => array_map(fn ($row) => is_array($row) ? array_filter($row, fn ($value) => $value !== null && $value !== '') : $row, $this->input('allocations'))]);
+            // Una línea que se entrega completa ahora no necesita cantidades por retirar.
+            $later = array_filter($clean($this->input('allocations')), fn ($row, $line) => $row !== [] || ! isset($now[$line]), ARRAY_FILTER_USE_BOTH);
+            $this->merge(['allocations' => $later]);
         }
     }
 
     public function messages(): array
     {
         return [
-            'allocations.required' => 'Indica de dónde se entregará cada producto.',
+            'allocations.required_without' => 'Indica de dónde se entregará cada producto.',
+            'immediate_allocations.*.*.regex' => 'Usa una cantidad con hasta cuatro decimales.',
+            'valid_until.required' => 'Indica hasta qué fecha es válida la cotización.',
             'allocations.array' => 'Revisa la distribución de los productos.',
             'allocations.*.required' => 'Asigna una cantidad a la tienda, a la bodega o a ambas.',
             'allocations.*.array' => 'Revisa las ubicaciones de este producto.',
@@ -67,24 +77,35 @@ class PosRequest extends FormRequest
         $quantity = ['required', 'regex:/^\d{1,14}(?:\.\d{1,4})?$/D'];
         $money = ['nullable', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/D'];
 
+        $lines = [
+            'customer_id' => $id, 'items' => ['required', 'array', 'max:150'],
+            'items.*' => ['required', 'array:product_id,presentation_id,quantity'],
+            'items.*.product_id' => $id, 'items.*.presentation_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.quantity' => $quantity,
+        ];
+
         return match (true) {
             $this->routeIs('*pos.index') => [
                 'sale' => ['sometimes', 'integer', 'min:1', 'prohibits:quote'],
                 'quote' => ['sometimes', 'integer', 'min:1'],
                 'q' => ['nullable', 'string', 'max:120'],
             ],
-            $this->routeIs('*pos.store', '*pos.update') => [
-                'customer_id' => $id, 'items' => ['required', 'array', 'max:150'],
-                'items.*' => ['required', 'array:product_id,presentation_id,quantity'],
-                'items.*.product_id' => $id, 'items.*.presentation_id' => ['nullable', 'integer', 'min:1'],
-                'items.*.quantity' => $quantity,
+            $this->routeIs('*pos.store', '*pos.update') => $lines,
+            $this->routeIs('*pos.quotes.store') => $lines + [
+                'valid_until' => ['required', 'date_format:Y-m-d'],
+            ],
+            $this->routeIs('*pos.quotes.status') => [
+                'status' => ['required', 'in:accepted,rejected,cancelled'],
             ],
             default => [
                 'request_key' => ['required', 'string', 'max:128'],
                 'immediate' => ['sometimes', 'boolean'],
-                'allocations' => ['required', 'array'],
+                'allocations' => ['required_without:immediate_allocations', 'array'],
                 'allocations.*' => ['required', 'array'],
                 'allocations.*.*' => $quantity,
+                'immediate_allocations' => ['sometimes', 'array'],
+                'immediate_allocations.*' => ['required', 'array'],
+                'immediate_allocations.*.*' => $quantity,
                 'cash' => $money, 'card' => $money, 'transfer' => $money, 'other' => $money,
             ]
         };

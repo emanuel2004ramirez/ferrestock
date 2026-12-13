@@ -73,6 +73,14 @@
             @if ($canDeliver)
                 <button class="button" type="submit" form="deliver-{{ $dispatch->id }}">Registrar entrega</button>
             @endif
+            <x-ui.form :action="route('dispatches.ticket.issue', $dispatch->id)" target="_blank">
+                <button class="button button--secondary" type="submit">Emitir ticket de retiro</button>
+            </x-ui.form>
+            @if ($dispatch->qr_token_hash && ! $dispatch->qr_revoked_at && $dispatch->qr_expires_at?->isFuture() && auth()->user()->hasRole('admin', 'warehouse'))
+                <x-ui.form :action="route('dispatches.ticket.revoke', $dispatch->id)" method="DELETE">
+                    <button class="button button--secondary" type="submit">Anular código</button>
+                </x-ui.form>
+            @endif
         </div>
     </article>
 @empty

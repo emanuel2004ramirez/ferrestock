@@ -32,7 +32,7 @@ class Actor
     {
         $identity = $this->user ?? Auth::user();
         $user = $identity instanceof User ? User::find($identity->getKey()) : null;
-        if (! $user?->active || ! in_array($user->role, ['admin', 'warehouse', 'cashier'], true)) {
+        if (! $user?->active || ! in_array($user->role, User::STAFF_ROLES, true)) {
             throw new AuthorizationException('Se requiere un usuario activo con rol.');
         }
 
@@ -42,7 +42,7 @@ class Actor
     public function authorize(array $roles, ?int $location = null): User
     {
         $user = $this->user();
-        if (! in_array($user->role, $roles, true)
+        if (! $user->hasRole(...$roles)
             || ($location !== null && $user->role === 'warehouse' && ! DB::table('location_users')
                 ->where('user_id', $user->id)->where('location_id', $location)->whereNull('deleted_at')->exists())) {
             throw new AuthorizationException('El rol o la ubicación no autorizan la operación.');

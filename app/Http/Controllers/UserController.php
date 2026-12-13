@@ -57,7 +57,7 @@ class UserController extends Controller
             return to_route('login');
         }
 
-        if ($request->user()->is($user) && $user->role !== 'admin') {
+        if ($request->user()->is($user) && ! $user->isAdmin()) {
             return to_route('inicio')->with('status', 'Acceso actualizado.');
         }
 

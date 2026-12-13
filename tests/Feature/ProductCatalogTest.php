@@ -56,6 +56,8 @@ class ProductCatalogTest extends TestCase
         $response = $this->patchJson("$url/$id", ['image' => $file()])->assertOk();
         $new = Product::findOrFail($id)->image_path;
         $response->assertJsonPath('data.image_url', $disk->url($new));
+        $this->getJson('/api/pos')->assertOk()->assertJsonPath('products.0.image_url', $disk->url($new))->assertJsonMissingPath('products.0.image_path');
+        $this->get('/catalogos/productos')->assertOk()->assertSee('src="'.$disk->url($new).'"', false);
         $disk->assertMissing($old);
         $this->get($disk->url($new))->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->deleteJson("$url/$id")->assertNoContent();

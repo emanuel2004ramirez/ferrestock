@@ -133,14 +133,15 @@ class FerreStockTest extends TestCase
 
     public function test_pos_quote_requires_available_stock_and_converts_once(): void
     {
-        $id = $this->asAdmin(function () {
-            $quotes = app(QuoteService::class);
-            $id = $quotes->draft($this->customer, today()->addDay()->toDateString(), [['product_id' => $this->product, 'quantity' => 12]]);
-            $quotes->transition($id, 'accepted');
-
-            return $id;
-        });
-        $this->actingAs($this->user('cashier'))->get("/pos?quote=$id")->assertOk()->assertSee('Válida hasta');
+        $this->actingAs($this->user('cashier'))->post('/pos/cotizaciones', [
+            'customer_id' => $this->customer,
+            'valid_until' => today()->addDay()->toDateString(),
+            'items' => [['product_id' => $this->product, 'quantity' => 12]],
+        ])->assertRedirect('/pos');
+        $id = QuoteLine::sole()->quote_id;
+        $this->get('/pos')->assertOk()->assertSee("Cotización #$id guardada.")->assertSee('Cotizaciones por aprobar');
+        $this->post("/pos/cotizaciones/$id/estado", ['status' => 'accepted'])->assertRedirect("/pos?quote=$id");
+        $this->get("/pos?quote=$id")->assertOk()->assertSee('Cotización aceptada.')->assertSee('Válida hasta');
         $line = QuoteLine::sole();
         $url = "/api/pos/cotizaciones/$id/convertir";
         $payload = ['request_key' => 'conversion', 'allocations' => [$line->id => [$this->warehouse => 12]], 'transfer' => '120'];
@@ -179,7 +180,7 @@ class FerreStockTest extends TestCase
             $this->dispatches->deliver($ticket->id, [$item => 14], 'delivery.2');
             $this->assertSame('delivered', $ticket->fresh()->status);
             $this->assertBalance($this->store, '10.0000', '0.0000');
-            $this->assertSame(['reference' => $ticket->reference, 'status' => 'delivered'], app(Queries::class)->ticket($ticket->public_id));
+            $this->assertSame(['reference' => $ticket->reference, 'status' => 'delivered', 'location' => 'Tienda', 'number' => 1], app(Queries::class)->ticket($ticket->public_id));
         });
     }
 
@@ -303,7 +304,10 @@ class FerreStockTest extends TestCase
     public function test_purchase_http_flow_scopes_receipts_and_compensates_before_cancellation(): void
     {
         $provider = $this->asAdmin(fn () => $this->catalog->save(Provider::class, ['code' => 'PR', 'name' => 'Proveedor de prueba']));
-        $this->actingAs($this->admin)->get('/compras')->assertOk()->assertSee('Guardar borrador');
+        $this->actingAs($this->admin)->get('/compras')->assertOk()->assertSee('Nueva compra')->assertDontSee('Guardar borrador');
+        $this->get('/compras/crear')->assertOk()->assertSee('Guardar borrador');
+        $this->actingAs($this->user('warehouse'))->get('/compras/crear')->assertForbidden();
+        $this->actingAs($this->admin);
         $draft = ['provider_id' => $provider, 'items' => [['product_id' => $this->product, 'quantity' => '6', 'unit_cost' => '2.50']]];
         $id = $this->postJson('/api/compras', $draft)->assertCreated()->json('purchase_id');
         $path = '/api/compras/'.$id;

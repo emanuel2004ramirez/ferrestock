@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\FerreStock\Inventory;
 use App\FerreStock\Payments;
+use App\FerreStock\QuoteService;
 use App\FerreStock\SaleService;
 use App\Http\Requests\PosRequest;
 use App\Models\Customer;
@@ -31,16 +32,26 @@ class PosController extends Controller
         $locations = Location::where('active', true)->orderBy('name')->pluck('name', 'id');
         $balances = Stock::whereIn('product_id', $lines->pluck('product_id'))->get()
             ->mapWithKeys(fn (Stock $stock) => [$stock->product_id.'-'.$stock->location_id => Inventory::available($stock)]);
-        $customers = Customer::where('active', true)->orderByRaw("case when kind = 'counter' then 0 else 1 end")->orderBy('name')->pluck('name', 'id');
+        $contacts = Customer::where('active', true)->orderByRaw("case when kind = 'counter' then 0 else 1 end")->orderBy('name')->orderBy('id')->get(['id', 'name', 'kind', 'code']);
+        $customers = $contacts->pluck('name', 'id');
         $term = '%'.$request->validated('q').'%';
         $products = Product::where('active', true)->where(fn ($query) => $query->where('sku', 'like', $term)->orWhere('name', 'like', $term))
             ->with(['unit:id,name', 'presentations' => fn ($query) => $query->where('active', true)->select('id', 'product_id', 'name', 'factor')])
-            ->orderBy('sku')->get(['id', 'sku', 'name', 'price', 'unit_id']);
+            ->orderBy('sku')->get(['id', 'sku', 'name', 'price', 'unit_id', 'image_path'])
+            ->each(fn (Product $product) => $product->setAttribute('image_url', $product->imageUrl())->makeHidden('image_path'));
         $drafts = $drafts->latest('id')->get(['id', 'customer_id', 'total']);
         $accepted = $accepted->latest('id')->get(['id', 'customer_id', 'total', 'valid_until']);
         $data = compact('sale', 'quote', 'locations', 'balances', 'customers', 'products', 'drafts', 'accepted');
 
-        return $request->is('api/*') ? response()->json($data) : view('pos.index', $data + compact('user', 'lines'));
+        if ($request->is('api/*')) {
+            return response()->json($data);
+        }
+        $counterId = $contacts->firstWhere('kind', 'counter')?->id;
+        $stores = Location::where('active', true)->where('kind', 'store')->pluck('id')->all();
+        $pendingQuotes = Quote::where('status', 'draft')->where('valid_until', '>', now())->with('customer:id,name')
+            ->latest('id')->get(['id', 'customer_id', 'total', 'valid_until']);
+
+        return view('pos.index', $data + compact('user', 'lines', 'stores', 'pendingQuotes', 'contacts', 'counterId'));
     }
 
     public function save(PosRequest $request, ?int $sale = null): JsonResponse|RedirectResponse
@@ -51,12 +62,35 @@ class PosController extends Controller
             : to_route('pos.index', ['sale' => $id]);
     }
 
+    public function quote(PosRequest $request, QuoteService $quotes): JsonResponse|RedirectResponse
+    {
+        $id = $quotes->draft($request->integer('customer_id'), $request->validated('valid_until'), $request->validated('items'));
+
+        return $request->is('api/*') ? response()->json(['data' => Quote::with('quoteLines')->findOrFail($id)], 201)
+            : to_route('pos.index')->with('status', "Cotización #$id guardada. Cuando el cliente confirme, abrí «Cotizaciones por aprobar» y elegí «Aceptar».");
+    }
+
+    public function quoteStatus(PosRequest $request, QuoteService $quotes, int $quote): JsonResponse|RedirectResponse
+    {
+        $status = $request->validated('status');
+        $quotes->transition($quote, $status);
+
+        if ($request->is('api/*')) {
+            return response()->json(['data' => ['id' => $quote, 'status' => $status]]);
+        }
+
+        return $status === 'accepted'
+            ? to_route('pos.index', ['quote' => $quote])->with('status', 'Cotización aceptada.')
+            : to_route('pos.index')->with('status', 'Cotización actualizada.');
+    }
+
     public function charge(PosRequest $request, Payments $payments, int $id): JsonResponse|RedirectResponse
     {
         $convert = $request->routeIs('*pos.convert');
         $document = $convert ? Quote::findOrFail($id) : Sale::findOrFail($id);
         $tender = $payments->tender($document->total, $request->validated());
-        $args = [$id, $request->validated('allocations'), $tender, $request->validated('request_key'), $request->boolean('immediate')];
+        $args = [$id, $request->validated('allocations') ?? [], $tender, $request->validated('request_key'),
+            $request->boolean('immediate'), $request->validated('immediate_allocations') ?? []];
         $receipt = $convert ? $this->sales->convertQuote(...$args) : $this->sales->confirm(...$args);
 
         return $request->is('api/*') ? response()->json(['data' => $receipt]) : to_route('pos.index')->with('receipt', $receipt);

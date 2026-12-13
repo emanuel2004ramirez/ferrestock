@@ -11,7 +11,7 @@ class AssistantRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return (bool) $this->user()?->active && in_array($this->user()->role, ['admin', 'cashier', 'warehouse'], true);
+        return (bool) $this->user()?->active && $this->user()->hasRole('admin', 'cashier', 'warehouse');
     }
 
     public function messages(): array

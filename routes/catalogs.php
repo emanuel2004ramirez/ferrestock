@@ -9,9 +9,16 @@ Route::prefix('catalogos/{catalog}')
     ->group(function () use ($api) {
         Route::get('/', 'index')->name('index');
 
+        Route::middleware('can:create-catalog,catalog')->group(function () use ($api) {
+            Route::post('/', 'save')->name('store');
+
+            if (! $api) {
+                Route::get('/crear', 'form')->name('create');
+            }
+        });
+
         Route::middleware('can:manage-catalogs')->group(function () use ($api) {
             Route::get('/papelera', 'index')->name('trash');
-            Route::post('/', 'save')->name('store');
             Route::patch('/{id}', 'save')->whereNumber('id')->name('update');
             Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
             Route::post('/{id}/restaurar', 'restore')->whereNumber('id')->name('restore');
@@ -21,7 +28,6 @@ Route::prefix('catalogos/{catalog}')
             if ($api) {
                 Route::get('/{id}/personal', 'assignments')->whereNumber('id')->name('assignments');
             } else {
-                Route::get('/crear', 'form')->name('create');
                 Route::get('/{id}/editar', 'form')->whereNumber('id')->name('edit');
             }
         });

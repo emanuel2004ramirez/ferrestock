@@ -17,7 +17,7 @@ class TransferRequest extends FormRequest
             return false;
         }
 
-        return $user->role === 'admin' || ($user->role === 'warehouse'
+        return $user->isAdmin() || ($user->role === 'warehouse'
             && ! $this->routeIs('*transfers.store', '*transfers.difference', '*transfers.cancel'));
     }
 

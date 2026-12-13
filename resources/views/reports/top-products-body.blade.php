@@ -1,4 +1,11 @@
 @php($money = fn ($value) => 'L '.number_format((float) $value, 2))
+<div class="flex flex-wrap gap-2 print:hidden">
+    <a class="button button--secondary" href="{{ route('reports.top-products', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV para Excel</a>
+    <button class="button button--secondary" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+</div>
+@if (count($rows))
+    <p class="rounded-lg bg-zinc-50 p-4 dark:bg-zinc-800">Primer lugar por {{ $order === 'amount' ? 'importe neto' : 'unidades netas' }} · <strong>{{ $rows[0]['name'] }}</strong></p>
+@endif
 <div class="table-scroll" role="region" aria-label="Productos más vendidos" tabindex="0">
     <table class="data-table">
         <caption>Del {{ $from }} al {{ $to }}, ordenado por {{ $order === 'amount' ? 'importe neto' : 'unidades netas' }}</caption>

@@ -499,14 +499,22 @@ class Queries
         return [$start, $last->addDay()];
     }
 
-    /** @return list<array{number:int,status:string,location:string}> */
-    public function queue(int $location): array
+    /** @return list<array{number:int,status:string,location:string,reference?:string,time?:string}> */
+    public function queue(int $location, bool $forDisplay = false): array
     {
         return Dispatch::where('location_id', $location)->where('queue_date', now('America/Tegucigalpa')->toDateString())
             ->whereNotNull('queue_number')->whereIn('status', ['pending', 'preparing', 'ready', 'partial'])
             ->whereHas('location', fn ($q) => $q->whereNull('deleted_at')->where('active', true))
             ->with('location:id,name')->orderBy('queue_number')->get()
-            ->map(fn (Dispatch $dispatch) => ['number' => $dispatch->queue_number, 'status' => $dispatch->status, 'location' => $dispatch->location->name])->all();
+            ->map(fn (Dispatch $dispatch) => [
+                'number' => $dispatch->queue_number,
+                'status' => $dispatch->status,
+                'location' => $dispatch->location->name,
+                ...($forDisplay ? [
+                    'reference' => $dispatch->reference,
+                    'time' => $dispatch->created_at->timezone('America/Tegucigalpa')->format('H:i'),
+                ] : []),
+            ])->all();
     }
 
     public function ticket(string $publicId): ?array
@@ -515,7 +523,12 @@ class Queries
             return null;
         }
 
-        return Dispatch::where('public_id', $publicId)->first(['reference', 'status'])?->only(['reference', 'status']);
+        $dispatch = Dispatch::where('public_id', $publicId)->with('location:id,name')->first(['location_id', 'reference', 'status', 'queue_number']);
+
+        return $dispatch === null ? null : [
+            'reference' => $dispatch->reference, 'status' => $dispatch->status,
+            'location' => $dispatch->location->name, 'number' => $dispatch->queue_number,
+        ];
     }
 
     /**
@@ -563,7 +576,7 @@ class Queries
      */
     public function transferActions(Transfer $transfer, User $user): array
     {
-        $admin = $user->role === 'admin';
+        $admin = $user->isAdmin();
         $assigned = $this->assignedLocations($user);
         $atOrigin = $admin || in_array($transfer->origin_id, $assigned, true);
         $atDestination = $admin || in_array($transfer->destination_id, $assigned, true);
@@ -594,7 +607,7 @@ class Queries
     {
         $this->actor->authorize(['admin', 'cashier']);
 
-        return Sale::whereIn('status', ['confirmed', 'voided'])->with('customer:id,name')
+        return Sale::whereIn('status', ['confirmed', 'voided'])->with(['customer:id,name', 'saleLines:id,sale_id,base_quantity,delivered,cancelled'])
             ->when($status, fn ($q) => $q->where('status', $status))
             ->when($search !== null && $search !== '', fn ($q) => $q->where(fn ($group) => $group
                 ->when(ctype_digit($search), fn ($numeric) => $numeric->orWhere('id', (int) $search))

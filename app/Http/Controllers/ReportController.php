@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
@@ -25,7 +26,7 @@ class ReportController extends Controller
         return redirect()->route($request->user()->role === 'warehouse' ? 'reports.stock' : 'reports.sales');
     }
 
-    public function sales(ReportRequest $request): View|JsonResponse
+    public function sales(ReportRequest $request): View|JsonResponse|StreamedResponse
     {
         [$from, $to] = $request->period();
         $report = $this->queries->salesReport($from, $to);
@@ -35,10 +36,21 @@ class ReportController extends Controller
             return response()->json(['data' => $report + ['from' => $from, 'to' => $to], 'rules' => $rules]);
         }
 
+        if ($request->validated('export') === 'csv') {
+            return $this->csv('ventas', [
+                ['Desde', $from, 'Hasta', $to],
+                ['Ventas confirmadas', 'Bruto (L)', 'Reembolsos (L)', 'Neto (L)'],
+                [$report['count'], $report['gross'], $report['refunds'], $report['net']],
+                [],
+                ['Fecha', 'Ventas', 'Bruto (L)', 'Reembolsos (L)', 'Neto (L)'],
+                ...array_map(fn (array $day) => [$day['date'], $day['count'], $day['gross'], $day['refunds'], $day['net']], $report['by_day']),
+            ]);
+        }
+
         return view($request->ajax() ? 'reports.sales-body' : 'reports.sales', compact('report', 'rules', 'from', 'to') + ['user' => $request->user()]);
     }
 
-    public function topProducts(ReportRequest $request): View|JsonResponse
+    public function topProducts(ReportRequest $request): View|JsonResponse|StreamedResponse
     {
         [$from, $to] = $request->period();
         $order = $request->validated('order') ?? 'units';
@@ -50,10 +62,18 @@ class ReportController extends Controller
             return response()->json(['data' => $rows, 'from' => $from, 'to' => $to, 'order' => $order, 'limit' => $limit, 'rules' => $rules]);
         }
 
+        if ($request->validated('export') === 'csv') {
+            return $this->csv('productos', [
+                ['Desde', $from, 'Hasta', $to],
+                ['Puesto', 'SKU', 'Producto', 'Vendido', 'Cancelado', 'Devuelto', 'Unidades netas', 'Neto (L)'],
+                ...array_map(fn (array $row) => [$row['rank'], $row['sku'], $row['name'], $row['sold'], $row['cancelled'], $row['returned'], $row['net_units'], $row['net_amount']], $rows),
+            ]);
+        }
+
         return view($request->ajax() ? 'reports.top-products-body' : 'reports.top-products', compact('rows', 'rules', 'from', 'to', 'order', 'limit') + ['user' => $request->user()]);
     }
 
-    public function stock(ReportRequest $request): View|JsonResponse
+    public function stock(ReportRequest $request): View|JsonResponse|StreamedResponse
     {
         $user = $request->user();
         $location = $request->integer('location_id') ?: null;
@@ -66,6 +86,20 @@ class ReportController extends Controller
         if ($request->is('api/*')) {
             return response()->json(['data' => $totals, 'stock' => $rows, 'rules' => $rules]);
         }
+        if ($request->validated('export') === 'csv') {
+            $export = function () use ($location, $below, $search, $rows): iterable {
+                yield ['SKU', 'Producto', 'Ubicación', 'Físico', 'Reservado', 'Dañado', 'Disponible', 'Mínimo'];
+                for ($page = 1; $page <= $rows->lastPage(); $page++) {
+                    $batch = $page === $rows->currentPage() ? $rows : $this->queries->stock(null, $location, $below, $page, $search);
+                    foreach ($batch as $row) {
+                        yield [$row['product']['sku'], $row['product']['name'], $row['location']['name'], $row['physical'], $row['reserved'], $row['damaged'], $row['available'], $row['minimum']];
+                    }
+                }
+            };
+
+            return $this->csv('existencias', $export());
+        }
+
         if ($request->ajax()) {
             return view('reports.stock-body', compact('totals', 'rows'));
         }
@@ -74,5 +108,25 @@ class ReportController extends Controller
             ->orderBy('name')->pluck('name', 'id')->all();
 
         return view('reports.stock', compact('totals', 'rows', 'rules', 'locations', 'user'));
+    }
+
+    private function csv(string $name, iterable $rows): StreamedResponse
+    {
+        return response()->streamDownload(static function () use ($rows): void {
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            foreach ($rows as $row) {
+                $cells = array_map(static function (mixed $value): mixed {
+                    if (is_string($value) && ! preg_match('/^-?\d+(?:\.\d+)?$/D', $value)
+                        && preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $value)) {
+                        return "'".$value;
+                    }
+
+                    return $value;
+                }, $row);
+                fputcsv($output, $cells, ',', '"', '');
+            }
+            fclose($output);
+        }, "ferrestock-$name.csv", ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 }

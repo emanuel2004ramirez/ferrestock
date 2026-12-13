@@ -37,8 +37,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Gate::define('manage-users', fn (User $user): bool => $user->active && $user->role === 'admin');
-        Gate::define('manage-catalogs', fn (User $user): bool => $user->active && $user->role === 'admin');
+        Gate::define('manage-users', fn (User $user): bool => $user->active && $user->isAdmin());
+        Gate::define('manage-catalogs', fn (User $user): bool => $user->active && $user->isAdmin());
+        // Caja registra clientes nuevos; editar o borrar catálogos sigue siendo de administración.
+        Gate::define('create-catalog', fn (User $user, string $catalog): bool => $user->active
+            && ($user->isAdmin() || ($user->role === 'cashier' && $catalog === 'clientes')));
 
         // Protege la cuota gratuita de Gemini: límites por usuario, no por IP compartida.
         RateLimiter::for('assistant', fn (Request $request) => [

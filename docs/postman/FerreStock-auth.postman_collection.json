@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "a8690bac-c83b-5aad-9ad8-2c9401bf84bb",
 		"name": "FerreStock API",
-		"description": "Colección de la API de FerreStock (Laravel 13 + Sanctum). Cubre autenticación, usuarios, catálogos, compras, inventario, traslados, POS, despachos, devoluciones, reportes y asistente.\n\nCÓMO USARLA\n1. Importa esta colección y el entorno `FerreStock-local.postman_environment.json`.\n2. Selecciona el entorno «FerreStock local» y completa email/password (administrador), cashier_* (cajero) y warehouse_* (bodega) con usuarios de TU base de desarrollo. No guardes credenciales reales en el archivo exportado.\n3. Ejecuta primero «00 Autenticación»: los scripts guardan token, cashier_token y warehouse_token en el entorno. Las demás carpetas usan {{token}} (administrador) salvo donde se indica.\n4. Para recorrer todo el flujo usa Runner con las carpetas en orden (00 → 12) y 1100 ms de pausa entre solicitudes: la API limita a 60 solicitudes por minuto por usuario (429 si se excede) y el login a 6 por minuto.\n5. «99 Cerrar sesión» revoca los tokens; vuelve a ejecutar «00 Autenticación» para seguir.\n\nNOTAS\n- Los ids creados (unit_id, product_id, sale_id, etc.) se guardan solos mediante scripts de prueba; los códigos únicos usan {{$timestamp}} para poder repetir la corrida.\n- Las operaciones críticas exigen el encabezado Idempotency-Key; el script previo genera una clave nueva y los reintentos reutilizan la misma.\n- Las cotizaciones no tienen endpoint HTTP de alta ni de aceptación (se crean con el servicio o con el asistente). «Convertir cotización» necesita un quote_id de una cotización ya aceptada.\n- «barcode» debe ser un EAN-13 válido y único; cámbialo si repites la corrida.\n- Los ejemplos de respuesta provienen de una corrida real contra una base aislada con datos de prueba; los tokens se muestran como <token>.\n- Esta colección no contiene credenciales, claves de Gemini ni tokens reales.",
+		"description": "Colección de la API de FerreStock (Laravel 13 + Sanctum). Cubre autenticación, usuarios, catálogos, compras, inventario, traslados, POS, despachos, devoluciones, reportes y asistente.\n\nCÓMO USARLA\n1. Importa esta colección y el entorno `FerreStock-local.postman_environment.json`.\n2. Selecciona el entorno «FerreStock local» y completa email/password (administrador), cashier_* (cajero) y warehouse_* (bodega) con usuarios de TU base de desarrollo. No guardes credenciales reales en el archivo exportado.\n3. Ejecuta primero «00 Autenticación»: los scripts guardan token, cashier_token y warehouse_token en el entorno. Las demás carpetas usan {{token}} (administrador) salvo donde se indica.\n4. Para recorrer todo el flujo usa Runner con las carpetas en orden (00 → 12) y 1100 ms de pausa entre solicitudes: la API limita a 60 solicitudes por minuto por usuario (429 si se excede) y el login a 6 por minuto.\n5. «99 Cerrar sesión» revoca los tokens; vuelve a ejecutar «00 Autenticación» para seguir.\n\nNOTAS\n- Los ids creados (unit_id, product_id, sale_id, etc.) se guardan solos mediante scripts de prueba; los códigos únicos usan {{$timestamp}} para poder repetir la corrida.\n- Las operaciones críticas exigen el encabezado Idempotency-Key; el script previo genera una clave nueva y los reintentos reutilizan la misma.\n- Las cotizaciones se crean con «Crear cotización» y se aprueban con «Aceptar cotización»; «Convertir cotización» usa ese quote_id.\n- «barcode» debe ser un EAN-13 válido y único; cámbialo si repites la corrida.\n- Los ejemplos de respuesta provienen de una corrida real contra una base aislada con datos de prueba; los tokens se muestran como <token>.\n- Esta colección no contiene credenciales, claves de Gemini ni tokens reales.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"auth": {
@@ -654,7 +654,7 @@
 								"usuarios"
 							]
 						},
-						"description": "201. Email duplicado o contraseña débil: 422.",
+						"description": "201. Email duplicado o contraseña débil: 422.\n\nrole: root, admin, cashier, warehouse o display. Solo root puede crear o modificar cuentas root.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"name\": \"Operario de ejemplo\",\n  \"email\": \"operario{{$timestamp}}@example.test\",\n  \"password\": \"{{new_user_password}}\",\n  \"role\": \"warehouse\"\n}",
@@ -8536,6 +8536,123 @@
 					]
 				},
 				{
+					"name": "Venta mixta: crear borrador",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Responde 201', function () { pm.response.to.have.status(201); });",
+									"if (pm.response.code === 201) {",
+									"    const json = pm.response.json();",
+									"    pm.environment.set('mixed_sale_id', String(json.data.id));",
+									"    pm.environment.set('mixed_line_id', String(json.data.sale_lines[0].id));",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/pos",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"pos"
+							]
+						},
+						"description": "Borrador para cobrar una parte con entrega inmediata y el resto por retirar.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"customer_id\": \"{{customer_id}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id}}\",\n      \"quantity\": \"4\"\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Venta mixta: cobrar una vez (se lleva ahora y retira después)",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.environment.set('mixed_key', 'pm-' + Date.now() + '-' + Math.floor(Math.random() * 100000));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Responde 200 o 201', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+									"pm.test('Un despacho inmediato y dos por retirar', function () { pm.expect(Object.keys(pm.response.json().data.dispatches).length).to.eql(3); });"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Idempotency-Key",
+								"value": "{{mixed_key}}"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/pos/{{mixed_sale_id}}/confirmar",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"pos",
+								"{{mixed_sale_id}}",
+								"confirmar"
+							]
+						},
+						"description": "immediate_allocations se entrega en el acto (solo tienda); allocations queda por retirar. Un solo cobro. Requiere existencias en ambas ubicaciones.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"immediate_allocations\": {\n    \"{{mixed_line_id}}\": {\n      \"{{location_id}}\": \"1\"\n    }\n  },\n  \"allocations\": {\n    \"{{mixed_line_id}}\": {\n      \"{{location_id}}\": \"1\",\n      \"{{destination_id}}\": \"2\"\n    }\n  },\n  \"cash\": \"100.00\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
 					"name": "Listar ventas POS",
 					"event": [
 						{
@@ -8767,6 +8884,120 @@
 							"body": "{\n  \"data\": {\n    \"id\": 21,\n    \"number\": \"V-21\",\n    \"status\": \"confirmed\",\n    \"status_label\": \"Confirmada\",\n    \"total\": \"30.00\",\n    \"reason\": null,\n    \"confirmed_at\": \"2026-12-12T20:35:00+00:00\",\n    \"customer\": {\n      \"id\": 8,\n      \"name\": \"Cliente de ejemplo\"\n    },\n    \"lines\": [\n      {\n        \"id\": 28,\n        \"sku\": \"SKU1797107635181\",\n        \"product\": \"Clavo de acero 2 pulgadas\",\n        \"sold\": \"3.0000\",\n        \"delivered\": \"0.0000\",\n        \"cancelled\": \"0.0000\",\n        \"returned\": \"0.0000\",\n        \"pending\": \"3.0000\",\n        \"reservations\": [\n          {\n            \"id\": 23,\n            \"location\": {\n              \"id\": 15,\n              \"name\": \"Tienda renombrada\"\n            },\n            \"quantity\": \"2.0000\",\n            \"delivered\": \"0.0000\",\n            \"released\": \"0.0000\",\n            \"pending\": \"2.0000\"\n          },\n          {\n            \"id\": 24,\n            \"location\": {\n              \"id\": 16,\n              \"name\": \"Bodega renombrada\"\n            },\n            \"quantity\": \"1.0000\",\n            \"delivered\": \"0.0000\",\n            \"released\": \"0.0000\",\n            \"pending\": \"1.0000\"\n          }\n        ]\n      }\n    ],\n    \"deliveries\": [],\n    \"payments\": [\n      {\n        \"id\": 18,\n        \"method\": \"cash\",\n        \"applied\": \"30.00\",\n        \"refunded\": \"0.00\"\n      }\n    ],\n    \"cancellations\": [],\n    \"returns\": [],\n    \"actions\": {\n      \"reassign\": true,\n      \"cancel_pending\": true,\n      \"void\": true,\n      \"return\": false\n    }\n  }\n}"
 						}
 					]
+				},
+				{
+					"name": "Crear cotización",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.environment.set('quote_valid_until', new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Responde 201', function () { pm.response.to.have.status(201); });",
+									"if (pm.response.code === 201) {",
+									"    const json = pm.response.json();",
+									"    pm.environment.set('quote_id', String(json.data.id));",
+									"    pm.environment.set('quote_line_id', String(json.data.quote_lines[0].id));",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/pos/cotizaciones",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"pos",
+								"cotizaciones"
+							]
+						},
+						"description": "Administración o caja. 201 con la cotización en borrador.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"customer_id\": \"{{customer_id}}\",\n  \"valid_until\": \"{{quote_valid_until}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{product_id}}\",\n      \"quantity\": \"2\"\n    }\n  ]\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Aceptar cotización",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Responde 200', function () { pm.response.to.have.status(200); });"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/pos/cotizaciones/{{quote_id}}/estado",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"pos",
+								"cotizaciones",
+								"{{quote_id}}",
+								"estado"
+							]
+						},
+						"description": "status admite accepted, rejected o cancelled.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"status\": \"accepted\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
 				},
 				{
 					"name": "Convertir cotización aceptada en venta",
@@ -11346,7 +11577,7 @@
 								"qr"
 							]
 						},
-						"description": "Copia `token` al entorno; no lo compartas. Emitir uno nuevo invalida el anterior."
+						"description": "Devuelve token: un código de 16 caracteres válido 24 horas, visible una sola vez. Emitir otro anula el anterior."
 					},
 					"response": [
 						{
@@ -11423,7 +11654,7 @@
 								"validar"
 							]
 						},
-						"description": "",
+						"description": "token admite el código con o sin guiones, espacios o minúsculas (también los tokens anteriores de 64 caracteres). Solo administración u operador asignado.",
 						"body": {
 							"mode": "raw",
 							"raw": "{\n  \"token\": \"{{qr_token}}\"\n}",

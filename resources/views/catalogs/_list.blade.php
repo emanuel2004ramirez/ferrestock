@@ -9,6 +9,9 @@
                     <th scope="col">Proveedor</th>
                     <th scope="col">Código del proveedor</th>
                 @else
+                    @if ($catalog === 'productos')
+                        <th scope="col">Imagen</th>
+                    @endif
                     <th scope="col">{{ $catalog === 'productos' ? 'SKU' : 'Código' }}</th>
                     <th scope="col">Nombre</th>
                 @endif
@@ -50,6 +53,15 @@
                     <td>{{ $record->provider->code }} · {{ $record->provider->name }}</td>
                     <td>{{ $record->supplier_sku ?? '—' }}</td>
                 @else
+                    @if ($catalog === 'productos')
+                        <td>
+                            @if ($url = $record->imageUrl())
+                                <img class="product-thumb" src="{{ $url }}" alt="{{ $record->name }}" width="56" height="56" loading="lazy">
+                            @else
+                                <span class="product-thumb product-thumb--empty">Sin foto</span>
+                            @endif
+                        </td>
+                    @endif
                     <td>{{ $catalog === 'productos' ? $record->sku : $record->code }}</td>
                     <th scope="row">{{ $record->name }}</th>
                 @endif

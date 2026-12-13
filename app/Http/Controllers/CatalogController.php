@@ -109,7 +109,7 @@ class CatalogController extends Controller
             ? $record->locationUsers()->with('user')->paginate(25)
             : null;
         $staff = $assignments !== null && $record->active
-            ? User::where('role', 'warehouse')->where('active', true)
+            ? User::whereIn('role', ['warehouse', 'display'])->where('active', true)
                 ->whereNotIn('id', $record->locationUsers()->select('user_id'))->orderBy('name')->pluck('name', 'id')->all()
             : [];
 
@@ -145,9 +145,14 @@ class CatalogController extends Controller
 
         $saved = $this->mutate(fn () => $this->service->save($model, $fields, $id));
 
-        return $request->is('api/*')
-            ? (new CatalogResource($model::findOrFail($saved)))->response()->setStatusCode($id === null ? 201 : 200)
-            : to_route('catalogs.edit', [$catalog, $saved])->with('status', 'Registro guardado.');
+        if ($request->is('api/*') || ($catalog === 'clientes' && $id === null && $request->expectsJson())) {
+            return (new CatalogResource($model::findOrFail($saved)))->response()->setStatusCode($id === null ? 201 : 200);
+        }
+
+        // Quien solo puede crear (caja con clientes) vuelve al listado; no tiene pantalla de edición.
+        return $request->user()->can('manage-catalogs')
+            ? to_route('catalogs.edit', [$catalog, $saved])->with('status', 'Registro guardado.')
+            : to_route('catalogs.index', $catalog)->with('status', 'Registro guardado.');
     }
 
     public function destroy(Request $request, string $catalog, int $id): mixed

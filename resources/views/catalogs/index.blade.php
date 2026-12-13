@@ -6,16 +6,18 @@
     @php($listRoute = $trash ? 'catalogs.trash' : 'catalogs.index')
     <div class="module-heading">
         <h1>{{ $trash ? 'Papelera de '.mb_strtolower($title) : $title }}</h1>
-        @can('manage-catalogs')
-            <div class="inline-actions">
-                @if ($trash)
-                    <a href="{{ route('catalogs.index', $catalog) }}">Volver al catálogo</a>
-                @else
+        <div class="inline-actions">
+            @if ($trash)
+                <a href="{{ route('catalogs.index', $catalog) }}">Volver al catálogo</a>
+            @else
+                @can('manage-catalogs')
                     <a href="{{ route('catalogs.trash', $catalog) }}">Papelera</a>
+                @endcan
+                @can('create-catalog', $catalog)
                     <a class="button action-link" href="{{ route('catalogs.create', ['catalog' => $catalog] + \Illuminate\Support\Arr::only($filters, ['product_id', 'provider_id'])) }}">Nuevo registro</a>
-                @endif
-            </div>
-        @endcan
+                @endcan
+            @endif
+        </div>
     </div>
 
     @error('catalog')

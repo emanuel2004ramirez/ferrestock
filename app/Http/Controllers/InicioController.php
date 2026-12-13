@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\FerreStock\Queries;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class InicioController extends Controller
@@ -13,16 +14,20 @@ class InicioController extends Controller
 
     private const METHODS = ['cash' => 'Efectivo', 'card' => 'Tarjeta', 'transfer' => 'Transferencia', 'other' => 'Otro'];
 
-    public function __invoke(Request $request, Queries $queries): View
+    public function __invoke(Request $request, Queries $queries): View|RedirectResponse
     {
         $user = $request->user();
 
         abort_unless($user->active, 403);
 
+        if ($user->role === 'display') {
+            return to_route('display.index');
+        }
+
         return view('inicio', [
             'user' => $user,
-            'sales' => in_array($user->role, ['admin', 'cashier'], true) ? $this->sales($queries) : null,
-            'stock' => in_array($user->role, ['admin', 'cashier', 'warehouse'], true) ? $this->stock($queries) : null,
+            'sales' => $user->hasRole('admin', 'cashier') ? $this->sales($queries) : null,
+            'stock' => $user->hasRole('admin', 'cashier', 'warehouse') ? $this->stock($queries) : null,
         ]);
     }
 

@@ -14,7 +14,7 @@ Route::get('tickets/{publicId}', [DispatchController::class, 'ticket'])->where('
 Route::post('/login', [LoginController::class, 'store'])
     ->middleware('throttle:6,1,api-login');
 
-Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth'])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth', 'restrict.display'])->group(function () {
     Route::name('api.')->group(__DIR__.'/inventory.php');
     Route::name('api.')->group(__DIR__.'/purchases.php');
     Route::name('api.')->group(__DIR__.'/pos.php');
@@ -39,8 +39,8 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth'])->group(function ()
         Route::post('despachos/qr/confirmar', 'confirm');
     });
 
-    Route::get('/me', [LoginController::class, 'show']);
-    Route::post('/logout', [LoginController::class, 'destroy']);
+    Route::get('/me', [LoginController::class, 'show'])->name('api.me');
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('api.logout');
 
     Route::middleware('can:manage-users')->prefix('usuarios')->group(function () {
         Route::get('/', [UserController::class, 'index']);

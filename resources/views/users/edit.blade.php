@@ -9,10 +9,14 @@
         @error('access')
             <x-ui.alert variant="error">{{ $message }}</x-ui.alert>
         @enderror
+        @if ($account->role === 'root' && auth()->user()->role !== 'root')
+            <p>Solo una cuenta root puede modificar este acceso.</p>
+            <p><a href="{{ route('users.index') }}">Volver a usuarios</a></p>
+        @else
         <x-ui.form :action="route('users.update', $account)" method="PATCH" class="module-stack">
             <fieldset class="access-options" @error('role') aria-describedby="access-role-error" @enderror>
                 <legend>Rol de acceso <span class="required-marker" aria-hidden="true">*</span></legend>
-                @foreach (\App\Models\User::ROLES as $role => $label)
+                @foreach (auth()->user()->assignableRoles() as $role => $label)
                     <label class="access-choice">
                         <input type="radio" name="role" value="{{ $role }}" @checked(old('role', $account->role) === $role) required>
                         <span>{{ $label }}</span>
@@ -41,5 +45,6 @@
                 <a href="{{ route('users.index') }}">Volver a usuarios</a>
             </div>
         </x-ui.form>
+        @endif
     </div>
 @endsection

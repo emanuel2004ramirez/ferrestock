@@ -11,7 +11,7 @@ class Dispatch extends ModelBase
     public const STATUSES = [
         'pending' => 'Pendiente',
         'preparing' => 'En preparación',
-        'ready' => 'Listo para entregar',
+        'ready' => 'Listo para retirar',
         'partial' => 'Entrega parcial',
         'delivered' => 'Entregado',
         'cancelled' => 'Cancelado',

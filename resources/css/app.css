@@ -214,6 +214,11 @@
         @apply grid gap-4;
     }
 
+    /* Las tablas anchas se desplazan dentro de su recuadro, no la página. */
+    .module-stack > * {
+        @apply min-w-0;
+    }
+
     .module-editor {
         @apply max-w-xl;
     }
@@ -405,6 +410,47 @@
 
     .list-pagination {
         @apply mt-3 flex items-center justify-between gap-3 text-sm text-zinc-600 dark:text-zinc-300;
+    }
+
+    /* Imágenes de producto */
+    .product-thumb {
+        @apply size-14 rounded-md border border-zinc-200 bg-white object-contain dark:border-zinc-700;
+    }
+
+    .product-thumb--empty {
+        @apply inline-flex items-center justify-center bg-zinc-100 text-center text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400;
+    }
+
+    .product-grid {
+        @apply m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-3 xl:grid-cols-4;
+    }
+
+    .product-card {
+        @apply flex min-w-0 flex-col gap-1.5 rounded-lg border border-zinc-200 p-2 dark:border-zinc-700;
+    }
+
+    .product-card-image {
+        @apply flex aspect-square w-full rounded-md bg-white object-contain;
+    }
+
+    .product-card-image.product-thumb--empty {
+        @apply items-center justify-center bg-zinc-100 dark:bg-zinc-800;
+    }
+
+    .product-card-code {
+        @apply text-xs text-zinc-500 dark:text-zinc-400;
+    }
+
+    .product-card-name {
+        @apply text-sm font-medium;
+    }
+
+    .product-card-price {
+        @apply mt-auto text-sm font-semibold;
+    }
+
+    .list-pagination[hidden] {
+        @apply hidden;
     }
 
     /* Badges de stock */

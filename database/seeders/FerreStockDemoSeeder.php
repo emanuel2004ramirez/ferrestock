@@ -47,7 +47,7 @@ class FerreStockDemoSeeder extends Seeder
             }
 
             $password = Str::random(40);
-            $admin = User::where('role', 'admin')->where('active', true)->oldest('id')->first()
+            $admin = User::whereIn('role', User::ADMIN_ROLES)->where('active', true)->oldest('id')->first()
                 ?? $users->bootstrap('Administración demo', 'admin-demo@example.test', $password);
             $actors->as($admin, 'console', function () use ($actors, $users, $catalog, $inventory, $quotes, $sales, $dispatches, $purchases, $transfers, $returns, $password) {
                 $cashier = $users->create('Caja demo', 'caja-demo@example.test', $password, 'cashier');

@@ -23,7 +23,7 @@
         @include('transfers.rows')
     </div>
 </section>
-@if ($user->role === 'admin')
+@if ($user->isAdmin())
 <section class="content-card module-stack">
     <h2>Solicitar traslado</h2>
     <x-ui.form :action="route('transfers.store')">
@@ -59,7 +59,7 @@
 
 @push('scripts')
     <script type="module" src="{{ asset('listado-dinamico.js') }}"></script>
-    @if ($user->role === 'admin')
+    @if ($user->isAdmin())
         <script type="module" src="{{ asset('purchase-lines.js') }}"></script>
     @endif
 @endpush

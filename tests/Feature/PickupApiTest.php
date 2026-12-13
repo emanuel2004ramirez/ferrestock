@@ -103,6 +103,13 @@ class PickupApiTest extends TestCase
         $this->assertNotNull($second->fresh()->closed_at);
         $this->assertSame('cancelled', $second->fresh()->status);
         $this->getJson("/api/turnos/$this->location")->assertExactJson(['data' => [['number' => 1, 'status' => 'ready', 'location' => 'Bodega']]]);
+        $time = $first->created_at->timezone('America/Tegucigalpa')->format('H:i');
+        $this->get("/pantalla/$this->location")->assertOk()->assertSee($first->reference)
+            ->assertSee($time)->assertDontSee($second->reference)->assertDontSee($first->public_id);
+        $this->getJson("/pantalla/$this->location")->assertExactJson(['data' => [[
+            'number' => 1, 'status' => 'ready', 'location' => 'Bodega',
+            'reference' => $first->reference, 'time' => $time,
+        ]]]);
         $this->travel(1)->day();
         $this->assertSame(1, $this->order('third')->queue_number);
         $this->expectException(RuleViolation::class);

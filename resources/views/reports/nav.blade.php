@@ -1,6 +1,6 @@
 @php
     $tabs = [];
-    if (in_array($user->role, ['admin', 'cashier'], true)) {
+    if ($user->hasRole('admin', 'cashier')) {
         $tabs['reports.sales'] = 'Ventas por fechas';
         $tabs['reports.top-products'] = 'Productos más vendidos';
     }

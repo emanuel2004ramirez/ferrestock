@@ -3,10 +3,11 @@
 @section('title', 'Productos más vendidos')
 @section('content')
 <div class="module-heading"><h1>Productos más vendidos</h1></div>
+@include('reports.print-styles')
 @include('reports.nav')
 @include('reports.rules')
 <section class="content-card module-stack">
-    <x-ui.form :action="route('reports.top-products')" method="GET" class="filter-form" data-list-form data-region="report-body">
+    <x-ui.form :action="route('reports.top-products')" method="GET" class="filter-form print:hidden" data-list-form data-region="report-body">
         @include('reports.period')
         <x-ui.input name="q" label="SKU o nombre" type="search" :value="request('q')" maxlength="60" />
         <x-ui.select name="order" label="Ordenar por" :options="['units' => 'Unidades netas', 'amount' => 'Importe neto']" :value="$order" :restore-old="false" />

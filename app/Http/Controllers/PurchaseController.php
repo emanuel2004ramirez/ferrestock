@@ -32,7 +32,12 @@ class PurchaseController extends Controller
             return view('purchases.rows', compact('rows'));
         }
 
-        return view('purchases.index', compact('rows', 'user') + ($user->role === 'admin' ? $this->draftOptions() : []));
+        return view('purchases.index', compact('rows', 'user'));
+    }
+
+    public function create(PurchaseRequest $request): View
+    {
+        return view('purchases.create', ['user' => $request->user()] + $this->draftOptions());
     }
 
     private function draftOptions(): array
@@ -51,6 +56,7 @@ class PurchaseController extends Controller
         if ($request->is('api/*')) {
             return response()->json(['data' => $purchase]);
         }
+        $purchase->load('receipts.movements.product:id,sku,name');
         $locations = Location::where('active', true)->when($warehouse, fn ($q) => $q->whereIn('id', $assigned))->orderBy('name')->pluck('name', 'id');
 
         return view('purchases.show', compact('user', 'purchase', 'locations') + ($purchase->status === 'draft' ? $this->draftOptions() : []));

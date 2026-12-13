@@ -1,6 +1,7 @@
 <?php
 
 use App\FerreStock\RuleViolation;
+use App\Http\Middleware\RestrictDisplayAccount;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectUsersTo(fn () => route('inicio'));
+        $middleware->alias(['restrict.display' => RestrictDisplayAccount::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (RuleViolation $exception, Request $request): JsonResponse|RedirectResponse|null {
@@ -33,11 +35,13 @@ return Application::configure(basePath: dirname(__DIR__))
                     default => 'purchase',
                 };
 
-                return back()->withInput()->withErrors([$bag => $exception->getMessage()]);
+                // Los códigos de retiro no se conservan en la sesión.
+                return back()->withInput($request->except(['ticket_code', 'token']))->withErrors([$bag => $exception->getMessage()]);
             }
 
             return null;
         });
+        $exceptions->dontFlash(['ticket_code', 'token']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

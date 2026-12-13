@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\FerreStock\DispatchQr;
 use Illuminate\Foundation\Http\FormRequest;
 
 class PickupRequest extends FormRequest
@@ -11,9 +12,16 @@ class PickupRequest extends FormRequest
         return (bool) $this->user()?->active;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('token'))) {
+            $this->merge(['token' => DispatchQr::normalize($this->input('token'))]);
+        }
+    }
+
     public function rules(): array
     {
-        $token = ['token' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D']];
+        $token = ['token' => ['required', 'string', 'regex:/^(?:[a-f0-9]{64}|[0-9A-HJKMNP-TV-Z]{16})$/D']];
         $key = ['key' => ['required', 'string', 'max:128']];
 
         return match ($this->route()->getActionMethod()) {

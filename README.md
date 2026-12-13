@@ -9,7 +9,7 @@
 
 ## Ampliación de inventario y entregas
 
-Consulta el [informe de arquitectura, esquema y pruebas](docs/FerreStock-entregas.md) antes de integrar el POS y los despachos. Los ejemplos de API están en la [colección Postman](docs/postman/FerreStock-auth.postman_collection.json). Las instalaciones nuevas crean las columnas directamente en sus tablas originales.
+Consulta el [informe de arquitectura, esquema y pruebas](docs/FerreStock-entregas.md) antes de integrar el POS y los despachos. Los ejemplos de API están en la [colección Postman](docs/postman/FerreStock-auth.postman_collection.json). Para cargar catálogos, cuentas y datos de presentación, consulta [la guía de carga inicial](docs/FerreStock-seeders.md). Las instalaciones nuevas crean las columnas directamente en sus tablas originales.
 
 ## Base ISC305 de FerreStock
 

@@ -263,22 +263,22 @@ class DispatchHttpTest extends TestCase
         $this->postJson("/api/pos/$sale/confirmar", ['immediate' => 'quizá'] + $body, ['Idempotency-Key' => 'api.bad'])->assertUnprocessable()->assertJsonValidationErrors('immediate');
     }
 
-    public function test_public_ticket_exposes_only_reference_and_status(): void
+    public function test_public_ticket_exposes_only_pickup_data(): void
     {
         [$store] = $this->splitSale(3, 4);
         $public = $store->public_id;
 
         $web = $this->get("/ticket/$public")->assertOk()
             ->assertSee($store->reference)->assertSee('Pendiente')
-            ->assertDontSee('Cliente Secreto')->assertDontSee('V-')->assertDontSee('Clavo')->assertDontSee($public)->assertDontSee('Tienda')
+            ->assertDontSee('Cliente Secreto')->assertDontSee('V-')->assertDontSee('Clavo')->assertSee('Tienda')->assertDontSee($public)->assertDontSee('Bodega')
             ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->assertStringNotContainsString('qr', strtolower($web->getContent()));
 
-        $this->getJson("/api/tickets/$public")->assertOk()->assertExactJson(['data' => ['reference' => $store->reference, 'status' => 'pending']]);
+        $this->getJson("/api/tickets/$public")->assertOk()->assertExactJson(['data' => ['reference' => $store->reference, 'status' => 'pending', 'location' => 'Tienda', 'number' => 1]]);
 
         $this->prepare($store, $this->storeWorker);
-        $this->getJson("/api/tickets/$public")->assertExactJson(['data' => ['reference' => $store->reference, 'status' => 'ready']]);
-        $this->get("/ticket/$public")->assertSee('Listo para entregar');
+        $this->getJson("/api/tickets/$public")->assertExactJson(['data' => ['reference' => $store->reference, 'status' => 'ready', 'location' => 'Tienda', 'number' => 1]]);
+        $this->get("/ticket/$public")->assertSee('Listo para retirar');
     }
 
     public function test_public_ticket_rejects_unknown_or_malformed_identifiers(): void

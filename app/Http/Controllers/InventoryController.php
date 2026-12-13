@@ -35,7 +35,7 @@ class InventoryController extends Controller
         $locations = Location::query()
             ->when($user->role === 'warehouse', fn ($q) => $q->whereHas('locationUsers', fn ($link) => $link->where('user_id', $user->id)))
             ->where('active', true)->orderBy('name')->pluck('name', 'id')->all();
-        $products = ! $history && $user->role === 'admin'
+        $products = ! $history && $user->isAdmin()
             ? Product::where('active', true)->orderBy('sku')->get(['id', 'name', 'sku'])->mapWithKeys(fn ($p) => [$p->id => $p->sku.' · '.$p->name])->all()
             : [];
 

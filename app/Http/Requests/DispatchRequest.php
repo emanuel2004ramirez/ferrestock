@@ -8,7 +8,7 @@ class DispatchRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->active && in_array($this->user()->role, ['admin', 'cashier', 'warehouse'], true);
+        return $this->user()?->active && $this->user()->hasRole('admin', 'cashier', 'warehouse');
     }
 
     /**
@@ -34,6 +34,7 @@ class DispatchRequest extends FormRequest
             'quantities.min' => 'Indica la cantidad que se entrega de al menos un producto.',
             'quantities.*.regex' => 'Usa una cantidad con hasta cuatro decimales.',
             'request_key.required' => 'Falta el identificador de la entrega.',
+            'ticket_code.required' => 'Escribe el código del ticket.',
         ];
     }
 
@@ -51,12 +52,16 @@ class DispatchRequest extends FormRequest
             ];
         }
 
-        if ($this->routeIs('*dispatches.deliver')) {
+        if ($this->routeIs('*dispatches.inspect')) {
+            return ['ticket_code' => ['required', 'string', 'max:80']];
+        }
+
+        if ($this->routeIs('*dispatches.deliver', '*dispatches.confirm')) {
             return [
                 'request_key' => ['required', 'string', 'max:128'],
                 'quantities' => ['required', 'array', 'min:1', 'max:150'],
                 'quantities.*' => ['required', 'regex:/^\d{1,14}(?:\.\d{1,4})?$/D'],
-            ];
+            ] + ($this->routeIs('*dispatches.confirm') ? ['token' => ['required', 'string', 'max:80']] : []);
         }
 
         return [];

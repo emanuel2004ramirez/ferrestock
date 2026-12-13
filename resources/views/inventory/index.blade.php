@@ -15,7 +15,7 @@
     <p data-list-status aria-live="polite"></p>
     <div id="inventory-list">@include('inventory.rows')</div>
 </section>
-@if (!$history && $user->role === 'admin')
+@if (!$history && $user->isAdmin())
     @if ($errors->any()) <x-ui.alert variant="error">{{ $errors->first() }}</x-ui.alert> @endif
     @foreach (['adjust' => 'Registrar ajuste', 'minimum' => 'Configurar mínimo'] as $operation => $label)
         <details class="content-card"><summary>{{ $label }}</summary>

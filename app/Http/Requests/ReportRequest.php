@@ -19,7 +19,7 @@ class ReportRequest extends FormRequest
             return false;
         }
 
-        return in_array($user->role, $this->routeIs('*reports.stock') ? ['admin', 'cashier', 'warehouse'] : ['admin', 'cashier'], true);
+        return $user->hasRole(...($this->routeIs('*reports.stock') ? ['admin', 'cashier', 'warehouse'] : ['admin', 'cashier']));
     }
 
     /**
@@ -61,7 +61,7 @@ class ReportRequest extends FormRequest
             }],
         ];
 
-        return match (true) {
+        return ['export' => ['nullable', 'in:csv']] + match (true) {
             $this->routeIs('*reports.top-products') => $period + [
                 'order' => ['nullable', 'in:units,amount'],
                 'limit' => ['nullable', 'in:5,10,20,50,100'],

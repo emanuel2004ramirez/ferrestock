@@ -18,10 +18,18 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     public const ROLES = [
+        'root' => 'Root',
         'admin' => 'Administración',
         'cashier' => 'Caja',
         'warehouse' => 'Bodega',
+        'display' => 'Pantalla de entregas',
     ];
+
+    /** Root tiene todo lo del administrador y, además, administra las cuentas root. */
+    public const ADMIN_ROLES = ['root', 'admin'];
+
+    /** Roles con acceso a las operaciones del negocio. La pantalla de entregas queda fuera. */
+    public const STAFF_ROLES = ['root', 'admin', 'cashier', 'warehouse'];
 
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
@@ -38,6 +46,27 @@ class User extends Authenticatable
             'password' => 'hashed',
             'active' => 'boolean',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, self::ADMIN_ROLES, true);
+    }
+
+    /** Indica si el rol cumple alguno de los pedidos. Root cumple todo lo que cumple un administrador. */
+    public function hasRole(string ...$roles): bool
+    {
+        return in_array($this->role === 'root' ? 'admin' : $this->role, $roles, true);
+    }
+
+    /**
+     * Roles que esta cuenta puede otorgar. Solo root otorga root.
+     *
+     * @return array<string, string>
+     */
+    public function assignableRoles(): array
+    {
+        return $this->role === 'root' ? self::ROLES : array_diff_key(self::ROLES, ['root' => true]);
     }
 
     public function locationUsers(): HasMany

@@ -9,7 +9,7 @@
             <x-ui.input name="name" label="Nombre" maxlength="190" required />
             <x-ui.input name="email" label="Correo electrónico" type="email" maxlength="190" autocomplete="off" required />
             <x-ui.input name="password" label="Contraseña (mínimo 12 caracteres)" type="password" minlength="12" maxlength="72" autocomplete="new-password" required />
-            <x-ui.select name="role" label="Rol" :options="['' => 'Selecciona un rol'] + \App\Models\User::ROLES" required />
+            <x-ui.select name="role" label="Rol" :options="['' => 'Selecciona un rol'] + auth()->user()->assignableRoles()" required />
             <div class="inline-actions">
                 <button type="submit" class="button">Crear usuario</button>
                 <a href="{{ route('users.index') }}">Cancelar</a>

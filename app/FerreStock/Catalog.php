@@ -53,7 +53,9 @@ class Catalog
 
     public function save(string $model, array $fields, ?int $id = null): int
     {
-        return $this->operations->run('catalog.save', ['admin'], function () use ($model, $fields, $id) {
+        $roles = $model === Customer::class && $id === null ? ['admin', 'cashier'] : ['admin'];
+
+        return $this->operations->run('catalog.save', $roles, function () use ($model, $fields, $id) {
             RuleViolation::ensure(isset(self::FIELDS[$model]), 'Catálogo desconocido.');
             $record = $id === null ? new $model : $model::lockForUpdate()->findOrFail($id);
             foreach (['active', 'fractional'] as $flag) {
@@ -195,7 +197,7 @@ class Catalog
             RuleViolation::ensure($record->product_id !== null && $record->provider_id !== null, 'Selecciona un producto y un proveedor.');
         }
         if ($record instanceof LocationUser) {
-            RuleViolation::ensure(User::whereKey($record->user_id)->where('role', 'warehouse')->where('active', true)->exists(), 'El usuario no es personal activo de bodega.');
+            RuleViolation::ensure(User::whereKey($record->user_id)->whereIn('role', ['warehouse', 'display'])->where('active', true)->exists(), 'El usuario no es personal activo de bodega ni una pantalla de entregas.');
         }
         if ($record instanceof Product || $record instanceof Presentation) {
             RuleViolation::ensure(($record instanceof Product ? $record->unit_id : $record->product_id) !== null, 'Falta la dependencia obligatoria del catálogo.');

@@ -77,23 +77,27 @@ class DispatchService
         }, $key, [$id, $quantities], permission: fn () => $this->authorize(Dispatch::findOrFail($id)));
     }
 
-    public function assign(Sale $sale, SaleLine $line, int $location, string $quantity): Dispatch
+    /**
+     * Un despacho inmediato se cierra en la misma operación: no hace fila y por eso no recibe turno.
+     */
+    public function assign(Sale $sale, SaleLine $line, int $location, string $quantity, bool $immediate = false): Dispatch
     {
         Catalog::active(Location::class, $location);
         Catalog::active(Product::class, $line->product_id);
         $dispatch = $sale->dispatches()->where('location_id', $location)
-            ->whereIn('status', ['pending', 'preparing', 'ready'])->first();
+            ->whereIn('status', ['pending', 'preparing', 'ready'])
+            ->when($immediate, fn ($q) => $q->whereNull('queue_number'))->first();
         if ($dispatch?->status === 'ready') {
             $dispatch->update(['status' => 'preparing', 'ready_at' => null]);
             $this->notify($dispatch);
         }
         if (! $dispatch) {
-            $day = now('America/Tegucigalpa')->toDateString();
-            $last = Dispatch::withTrashed()->where(['location_id' => $location, 'queue_date' => $day])->orderByDesc('queue_number')->lockForUpdate()->value('queue_number');
+            $day = $immediate ? null : now('America/Tegucigalpa')->toDateString();
+            $last = $immediate ? null : Dispatch::withTrashed()->where(['location_id' => $location, 'queue_date' => $day])->orderByDesc('queue_number')->lockForUpdate()->value('queue_number');
             $public = bin2hex(random_bytes(24));
             $dispatch = Dispatch::create([
                 'sale_id' => $sale->id, 'location_id' => $location, 'status' => 'pending',
-                'queue_date' => $day, 'queue_number' => ($last ?? 0) + 1,
+                'queue_date' => $day, 'queue_number' => $immediate ? null : ($last ?? 0) + 1,
                 'reference' => 'RET-'.strtoupper(bin2hex(random_bytes(8))), 'public_id' => $public,
             ]);
             $this->notify($dispatch);

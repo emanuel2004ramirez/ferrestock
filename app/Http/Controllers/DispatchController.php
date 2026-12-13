@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\FerreStock\DispatchQr;
 use App\FerreStock\DispatchService;
 use App\FerreStock\Queries;
 use App\Http\Requests\DispatchRequest;
 use App\Http\Resources\DispatchResource;
+use App\Models\Delivery;
 use App\Models\Dispatch;
 use App\Models\Location;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +41,7 @@ class DispatchController extends Controller
         }
 
         $user = $request->user();
+        abort_if($user->role === 'display', 403);
         $locations = Location::query()
             ->when($user->role === 'warehouse', fn ($q) => $q->whereHas('locationUsers', fn ($link) => $link->where('user_id', $user->id)))
             ->when($user->role === 'cashier', fn ($q) => $q->where('kind', 'store'))
@@ -73,8 +76,54 @@ class DispatchController extends Controller
             : back()->with('status', 'Entrega registrada.');
     }
 
+    /** Búsqueda de un despacho por el código de su ticket. */
+    public function lookup(Request $request): View
+    {
+        abort_unless($request->user()->hasRole('admin', 'warehouse'), 403);
+
+        return view('dispatches.validate');
+    }
+
+    /** Muestra lo pendiente sin entregar nada; la entrega se confirma aparte. */
+    public function inspect(DispatchRequest $request, DispatchQr $codes): View
+    {
+        $code = DispatchQr::normalize($request->validated('ticket_code'));
+        $dispatch = $codes->inspect($code)->load('location:id,name', 'dispatchLines.reservation', 'dispatchLines.saleLine');
+
+        return view('dispatches.validate', compact('dispatch', 'code'));
+    }
+
+    public function confirm(DispatchRequest $request, DispatchQr $codes): RedirectResponse
+    {
+        $delivery = $codes->confirm($request->validated('token'), $request->validated('quantities'), $request->validated('request_key'));
+        $dispatch = Delivery::findOrFail($delivery)->dispatch;
+
+        return to_route('dispatches.lookup')
+            ->with('status', 'Entrega registrada. '.Dispatch::STATUSES[$dispatch->status].'.')
+            ->with('reissue', $dispatch->status === 'partial' ? $dispatch->id : null);
+    }
+
     /**
-     * Consulta pública del ticket por su identificador público: solo referencia y estado.
+     * Emite un código nuevo (anula el anterior) y lo muestra una sola vez en un ticket imprimible.
+     * No se guarda en sesión ni en URL.
+     */
+    public function issueTicket(int $dispatch, DispatchQr $codes): Response
+    {
+        $code = $codes->issue($dispatch);
+
+        return response()->view('dispatches.ticket', ['code' => $code, 'dispatch' => Dispatch::with('location')->findOrFail($dispatch)])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function revokeTicket(int $dispatch, DispatchQr $codes): RedirectResponse
+    {
+        $codes->revoke($dispatch);
+
+        return back()->with('status', 'Código de entrega anulado.');
+    }
+
+    /**
+     * Consulta pública del ticket por su identificador público: referencia, turno, estado y ubicación.
      */
     public function ticket(Request $request, string $publicId, Queries $queries): View|JsonResponse|Response
     {

@@ -105,7 +105,7 @@
 
     @if ($assignments !== null)
         <section class="content-card module-stack" aria-labelledby="warehouse-staff">
-            <h2 id="warehouse-staff">Personal de bodega asignado</h2>
+            <h2 id="warehouse-staff">Personal de bodega y pantallas asignadas</h2>
             @if ($staff !== [])
                 <x-ui.form :action="route('catalogs.assign', [$catalog, $record->id])">
                     <x-ui.select name="user_id" label="Personal activo" :options="['' => 'Seleccionar'] + $staff" required />

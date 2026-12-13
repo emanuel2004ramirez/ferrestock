@@ -17,7 +17,7 @@ class SaleRequest extends FormRequest
             return false;
         }
 
-        return $user->role === 'admin' || ($user->role === 'cashier'
+        return $user->isAdmin() || ($user->role === 'cashier'
             && $this->routeIs('*sales.index', '*sales.show', '*sales.reassign'));
     }
 

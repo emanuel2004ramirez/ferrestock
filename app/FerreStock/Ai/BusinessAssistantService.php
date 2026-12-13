@@ -115,7 +115,7 @@ class BusinessAssistantService
         $common = ['¿Cuánto hay disponible de cemento en cada ubicación?', '¿Qué productos están bajo el mínimo?', '¿Qué despachos están pendientes?'];
 
         return match ($user->role) {
-            'admin' => [...$common, 'Resumen de ventas de este mes', '¿Cuáles son los 10 productos más vendidos este mes?', '¿Qué productos tienen baja rotación?', 'Propón qué productos abastecer', 'Prepara una cotización de 10 focos'],
+            'root', 'admin' => [...$common, 'Resumen de ventas de este mes', '¿Cuáles son los 10 productos más vendidos este mes?', '¿Qué productos tienen baja rotación?', 'Propón qué productos abastecer', 'Prepara una cotización de 10 focos'],
             'cashier' => [...$common, 'Resumen de ventas de la semana', '¿Cuáles son los productos más vendidos este mes?', 'Prepara una cotización de 5 galones de pintura'],
             default => $common,
         };

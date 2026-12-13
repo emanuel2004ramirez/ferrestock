@@ -6,6 +6,7 @@ use App\FerreStock\Decimal;
 use App\FerreStock\DispatchService;
 use App\Models\Delivery;
 use App\Models\DeliveryLine;
+use App\Models\Dispatch;
 use App\Models\Refund;
 use App\Models\Reservation;
 use App\Models\Sale;
@@ -39,7 +40,7 @@ class SaleResource extends JsonResource
         $returnable = fn (DeliveryLine $item): string => Decimal::sub((string) $item->quantity, $item->salesReturnLines->reduce(fn (string $sum, $detail) => Decimal::add($sum, (string) $detail->quantity), Decimal::ZERO));
         $refunds = fn ($collection): array => $collection->map(fn (Refund $refund): array => ['payment_id' => $refund->payment_id, 'amount' => $refund->amount])->all();
         $confirmed = $this->status === 'confirmed';
-        $role = $request->user()->role;
+        $isAdmin = $request->user()->isAdmin();
         $anyPending = $this->saleLines->contains(fn (SaleLine $line) => bccomp($pending($line), '0', 4) > 0);
 
         return [
@@ -47,6 +48,8 @@ class SaleResource extends JsonResource
             'number' => 'V-'.$this->id,
             'status' => $this->status,
             'status_label' => self::STATUSES[$this->status] ?? $this->status,
+            'fulfillment' => $this->fulfillment(),
+            'fulfillment_label' => Sale::FULFILLMENT[$this->fulfillment()],
             'total' => $this->total,
             'reason' => $this->reason,
             'confirmed_at' => $this->confirmed_at?->toIso8601String(),
@@ -69,6 +72,14 @@ class SaleResource extends JsonResource
                     'pending' => DispatchService::pending($reservation),
                 ])->all(),
             ])->all(),
+            'dispatches' => $this->dispatches->map(fn (Dispatch $dispatch): array => [
+                'id' => $dispatch->id,
+                'reference' => $dispatch->reference,
+                'queue_number' => $dispatch->queue_number,
+                'status' => $dispatch->status,
+                'status_label' => Dispatch::STATUSES[$dispatch->status],
+                'location' => ['id' => $dispatch->location_id, 'name' => $dispatch->location->name],
+            ])->values()->all(),
             'deliveries' => $deliveries->map(fn (Delivery $delivery): array => [
                 'id' => $delivery->id,
                 'dispatch_id' => $delivery->dispatch_id,
@@ -108,9 +119,9 @@ class SaleResource extends JsonResource
             ])->values()->all(),
             'actions' => [
                 'reassign' => $confirmed && $anyPending,
-                'cancel_pending' => $confirmed && $role === 'admin' && $anyPending,
-                'void' => $confirmed && $role === 'admin' && ! $this->saleLines->contains(fn (SaleLine $line) => bccomp((string) $line->delivered, '0', 4) > 0),
-                'return' => $confirmed && $role === 'admin' && $deliveryLines->contains(fn (DeliveryLine $item) => bccomp($returnable($item), '0', 4) > 0),
+                'cancel_pending' => $confirmed && $isAdmin && $anyPending,
+                'void' => $confirmed && $isAdmin && ! $this->saleLines->contains(fn (SaleLine $line) => bccomp((string) $line->delivered, '0', 4) > 0),
+                'return' => $confirmed && $isAdmin && $deliveryLines->contains(fn (DeliveryLine $item) => bccomp($returnable($item), '0', 4) > 0),
             ],
         ];
     }

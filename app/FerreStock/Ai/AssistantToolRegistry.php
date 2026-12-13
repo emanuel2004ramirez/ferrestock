@@ -93,7 +93,7 @@ class AssistantToolRegistry
     {
         $tools = [];
         foreach ($this->catalog() as $name => $tool) {
-            if (in_array($user->role, $tool['roles'], true)) {
+            if ($user->hasRole(...$tool['roles'])) {
                 $tools[] = ['name' => $name, 'description' => $tool['description'], 'parameters' => $tool['parameters']];
             }
         }
@@ -114,7 +114,7 @@ class AssistantToolRegistry
         if ($tool === null) {
             throw new RuleViolation('La herramienta solicitada no existe.');
         }
-        if (! in_array($user->role, $tool['roles'], true)) {
+        if (! $user->hasRole(...$tool['roles'])) {
             throw new AuthorizationException('La herramienta no está autorizada para tu rol.');
         }
         $this->actor->authorize($tool['roles']);
@@ -529,7 +529,7 @@ class AssistantToolRegistry
     private function productRow(Product $product, bool $price = true): array
     {
         $row = ['id' => $product->id, 'sku' => $product->sku, 'name' => $product->name, 'unit' => $product->unit?->name ?? ''];
-        if ($price && in_array($this->actor->user()->role, self::ROLES_SALES, true)) {
+        if ($price && $this->actor->user()->hasRole(...self::ROLES_SALES)) {
             $row['price'] = (string) $product->price;
         }
 

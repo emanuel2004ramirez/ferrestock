@@ -6,11 +6,9 @@ use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
+    /** `php artisan db:seed` nunca carga datos ficticios; para eso está DemoSeeder. */
     public function run(): void
     {
-        $this->call([AdminSeeder::class, FerreStockDemoSeeder::class]);
+        $this->call(ProductionSeeder::class);
     }
 }

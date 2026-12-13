@@ -10,7 +10,7 @@ class PurchaseRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user?->active && ($user->role === 'admin' || ($user->role === 'warehouse'
+        return $user?->active && ($user->isAdmin() || ($user->role === 'warehouse'
             && $this->routeIs('*purchases.index', '*purchases.show', '*purchases.receive')));
     }
 
