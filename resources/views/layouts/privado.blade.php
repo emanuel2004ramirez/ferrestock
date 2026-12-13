@@ -37,6 +37,7 @@
                 }
                 if ($user->hasRole('admin', 'cashier')) {
                     $operations[] = ['label' => 'Ventas', 'url' => route('sales.index'), 'active' => request()->routeIs('sales.*')];
+                    $operations[] = ['label' => 'Solicitudes en línea', 'url' => route('quote-requests.index'), 'active' => request()->routeIs('quote-requests.*')];
                 }
                 $operations[] = ['label' => 'Despachos', 'url' => route('dispatches.index'), 'active' => request()->routeIs('dispatches.*')];
                 if ($canStock) {

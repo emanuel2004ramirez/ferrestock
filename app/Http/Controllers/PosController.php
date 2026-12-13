@@ -11,8 +11,11 @@ use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\Quote;
+use App\Models\QuoteRequest;
 use App\Models\Sale;
 use App\Models\Stock;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -24,6 +27,10 @@ class PosController extends Controller
     public function index(PosRequest $request): View|JsonResponse
     {
         $user = $request->user();
+        $found = $this->findQuotes($request->validated('cliente'));
+        if ($request->ajax() && $request->has('buscar')) {
+            return view('pos.found-quotes', ['found' => $found, 'search' => $request->validated('cliente')]);
+        }
         $drafts = Sale::where('status', 'draft')->with('customer:id,name');
         $accepted = Quote::where('status', 'accepted')->where('valid_until', '>', now())->with('customer:id,name');
         $sale = $request->filled('sale') ? (clone $drafts)->with('saleLines')->findOrFail($request->integer('sale')) : null;
@@ -41,7 +48,7 @@ class PosController extends Controller
             ->each(fn (Product $product) => $product->setAttribute('image_url', $product->imageUrl())->makeHidden('image_path'));
         $drafts = $drafts->latest('id')->get(['id', 'customer_id', 'total']);
         $accepted = $accepted->latest('id')->get(['id', 'customer_id', 'total', 'valid_until']);
-        $data = compact('sale', 'quote', 'locations', 'balances', 'customers', 'products', 'drafts', 'accepted');
+        $data = compact('sale', 'quote', 'locations', 'balances', 'customers', 'products', 'drafts', 'accepted', 'found');
 
         if ($request->is('api/*')) {
             return response()->json($data);
@@ -52,6 +59,26 @@ class PosController extends Controller
             ->latest('id')->get(['id', 'customer_id', 'total', 'valid_until']);
 
         return view('pos.index', $data + compact('user', 'lines', 'stores', 'pendingQuotes', 'contacts', 'counterId'));
+    }
+
+    /**
+     * Cotizaciones de un cliente que llega a la tienda, por su nombre, teléfono o número.
+     *
+     * @return Collection<int, Quote>
+     */
+    private function findQuotes(?string $search): Collection
+    {
+        if (blank($search)) {
+            return new Collection;
+        }
+        $number = ltrim($search, '# ');
+
+        return Quote::with('customer:id,name')
+            ->where(fn (Builder $match) => $match
+                ->whereHas('customer', fn (Builder $customer) => $customer->where('name', 'like', "%$search%"))
+                ->orWhereIn('id', QuoteRequest::where('phone', 'like', "%$search%")->whereNotNull('quote_id')->select('quote_id'))
+                ->when(ctype_digit($number), fn (Builder $query) => $query->orWhere('id', (int) $number)))
+            ->latest('id')->limit(10)->get();
     }
 
     public function save(PosRequest $request, ?int $sale = null): JsonResponse|RedirectResponse

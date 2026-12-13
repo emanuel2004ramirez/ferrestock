@@ -32,6 +32,15 @@
     </section>
 @endif
 <div class="module-stack">
+    <section class="content-card module-stack !p-3 text-sm" aria-label="Buscar cotización">
+        <x-ui.form :action="route('pos.index')" method="GET" class="filter-form" data-list-form data-region="found-quotes">
+            <input type="hidden" name="buscar" value="1">
+            <x-ui.input name="cliente" id="quote-search" label="¿Viene por una cotización? Nombre, teléfono o número" type="search" :value="request('cliente')" maxlength="120" data-live-search />
+            <button class="button button--secondary" type="submit">Buscar</button>
+        </x-ui.form>
+        <p class="list-status" data-list-status aria-live="polite"></p>
+        <div id="found-quotes" class="module-stack empty:hidden">@include('pos.found-quotes', ['search' => request('cliente')])</div>
+    </section>
     <div class="grid gap-2 md:grid-cols-3 items-start">
         @foreach(['sale'=>['Ventas pausadas',$drafts],'quote'=>['Cotizaciones aceptadas',$accepted]] as $key=>[$label,$documents])
             <details class="content-card min-w-0 !p-3 text-sm">
@@ -235,3 +244,7 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+    <script type="module" src="{{ asset('listado-dinamico.js') }}"></script>
+@endpush

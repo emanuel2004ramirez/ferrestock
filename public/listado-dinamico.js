@@ -64,14 +64,15 @@ function iniciarListado(form) {
         event.preventDefault();
         cargar(urlFormulario());
     });
-    form.querySelector('[name="q"]')?.addEventListener('input', () => {
+    const search = form.querySelector('[name="q"], [data-live-search]');
+    search?.addEventListener('input', () => {
         invalidar();
         region.removeAttribute('aria-busy');
         status.textContent = 'Esperando búsqueda…';
         timer = setTimeout(() => cargar(urlFormulario()), 300);
     });
     form.addEventListener('change', event => {
-        if (event.target.name !== 'q') cargar(urlFormulario());
+        if (event.target !== search) cargar(urlFormulario());
     });
     form.addEventListener('reset', () => {
         invalidar();

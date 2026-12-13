@@ -13862,6 +13862,168 @@
 			]
 		},
 		{
+			"name": "13 Catálogo público y solicitudes",
+			"item": [
+				{
+					"name": "Catálogo público",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/tienda/productos?q=&category=&brand=&page=1",
+						"description": "Sin sesión. Devuelve precio y nivel de existencias, nunca cantidades.",
+						"auth": {
+							"type": "noauth"
+						}
+					}
+				},
+				{
+					"name": "Enviar solicitud de cotización",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/tienda/solicitudes",
+						"description": "201 con número y total. 422 si un producto está inactivo o la cantidad no es válida. Máximo 5 por minuto (429).",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Cliente de prueba\",\n  \"phone\": \"9999-0000\",\n  \"note\": \"\",\n  \"items\": [{\"product_id\": {{product_id}}, \"quantity\": \"2\"}]\n}"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"if (pm.response.code === 201) { pm.environment.set('quote_request_id', pm.response.json().data.number); }"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Listar solicitudes",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/solicitudes?status=pending&q=&page=1",
+						"description": "Caja o administración. 403 para otros roles.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{cashier_token}}",
+									"type": "string"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Ver solicitud",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/solicitudes/{{quote_request_id}}",
+						"description": "",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{cashier_token}}",
+									"type": "string"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Crear cotización desde solicitud",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/solicitudes/{{quote_request_id}}/cotizar",
+						"description": "Sin customer_id registra un cliente nuevo. 422 si la solicitud ya fue atendida.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{cashier_token}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"customer_id\": null,\n  \"valid_until\": \"2027-12-31\"\n}"
+						}
+					}
+				},
+				{
+					"name": "Descartar solicitud",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{base_url}}/api/solicitudes/{{quote_request_id}}/descartar",
+						"description": "Solo pendientes.",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{cashier_token}}",
+									"type": "string"
+								}
+							]
+						}
+					}
+				}
+			]
+		},
+		{
 			"name": "99 Cerrar sesión",
 			"description": "Al final de la corrida. Después de esto vuelve a ejecutar «00 Autenticación».",
 			"item": [

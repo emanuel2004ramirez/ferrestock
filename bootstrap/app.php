@@ -26,12 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
 
-            if ($request->routeIs('purchases.*', 'pos.*', 'dispatches.*', 'transfers.*', 'sales.*')) {
+            if ($request->routeIs('purchases.*', 'pos.*', 'dispatches.*', 'transfers.*', 'sales.*', 'store.*', 'quote-requests.*')) {
                 $bag = match (true) {
                     $request->routeIs('pos.*') => 'pos',
                     $request->routeIs('dispatches.*') => 'dispatch',
                     $request->routeIs('transfers.*') => 'transfer',
                     $request->routeIs('sales.*') => 'sale',
+                    $request->routeIs('store.*') => 'store',
+                    $request->routeIs('quote-requests.*') => 'request',
                     default => 'purchase',
                 };
 

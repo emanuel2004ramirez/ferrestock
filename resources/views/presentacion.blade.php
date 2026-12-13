@@ -37,6 +37,7 @@
     <header class="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
         <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4">
             <x-ui.brand />
+            <a class="button button--secondary ms-auto" href="{{ route('store.catalog') }}">Ver catálogo</a>
             @auth
                 <a class="button me-4" href="{{ route('inicio') }}">Ir al panel</a>
             @else

@@ -89,6 +89,8 @@ class PosRequest extends FormRequest
                 'sale' => ['sometimes', 'integer', 'min:1', 'prohibits:quote'],
                 'quote' => ['sometimes', 'integer', 'min:1'],
                 'q' => ['nullable', 'string', 'max:120'],
+                'cliente' => ['nullable', 'string', 'max:120'],
+                'buscar' => ['sometimes', 'boolean'],
             ],
             $this->routeIs('*pos.store', '*pos.update') => $lines,
             $this->routeIs('*pos.quotes.store') => $lines + [

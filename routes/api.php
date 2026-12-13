@@ -5,11 +5,15 @@ use App\Http\Controllers\Api\PickupController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DispatchController;
+use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('turnos/{location}', [PickupController::class, 'queue'])->whereNumber('location')->middleware('throttle:60,1,turnos');
 
 Route::get('tickets/{publicId}', [DispatchController::class, 'ticket'])->where('publicId', '[a-f0-9]{48}')->middleware('throttle:60,1,tickets')->name('api.tickets.show');
+
+Route::get('tienda/productos', [StoreController::class, 'catalog'])->middleware('throttle:60,1,api-store')->name('api.store.products');
+Route::post('tienda/solicitudes', [StoreController::class, 'submit'])->middleware('throttle:5,1,api-store-request')->name('api.store.submit');
 
 Route::post('/login', [LoginController::class, 'store'])
     ->middleware('throttle:6,1,api-login');
@@ -19,6 +23,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth', 'restrict.display']
     Route::name('api.')->group(__DIR__.'/purchases.php');
     Route::name('api.')->group(__DIR__.'/pos.php');
     Route::name('api.')->group(__DIR__.'/dispatches.php');
+    Route::name('api.')->group(__DIR__.'/quote_requests.php');
     Route::name('api.')->group(__DIR__.'/transfers.php');
     Route::name('api.')->group(__DIR__.'/sales.php');
     Route::name('api.')->group(__DIR__.'/reports.php');

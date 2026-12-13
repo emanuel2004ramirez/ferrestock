@@ -2,8 +2,8 @@
 
 use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\InicioController;
-use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +13,8 @@ Route::get('/ticket/{publicId}', [DispatchController::class, 'ticket'])
     ->where('publicId', '[a-f0-9]{48}')
     ->middleware('throttle:60,1,tickets')
     ->name('tickets.show');
+
+require __DIR__.'/store.php';
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])
@@ -37,6 +39,7 @@ Route::middleware(['auth', 'restrict.display'])->group(function () {
         Route::post('{dispatch}/ticket', 'issueTicket')->whereNumber('dispatch')->name('ticket.issue');
         Route::delete('{dispatch}/ticket', 'revokeTicket')->whereNumber('dispatch')->name('ticket.revoke');
     });
+    require __DIR__.'/quote_requests.php';
     require __DIR__.'/transfers.php';
     require __DIR__.'/sales.php';
     require __DIR__.'/reports.php';

@@ -50,6 +50,16 @@ Las nuevas entidades de negocio deben extender `App\Models\ModelBase` y sus migr
 
 `php artisan test` usa SQLite en memoria para verificar el acceso web, el límite de intentos, la expiración del token y su revocación.
 
+## Catálogo en línea y solicitudes de cotización
+
+- `/catalogo` es público: busca productos, filtra por categoría y marca, muestra precio y nivel de existencias (sin cantidades).
+- El visitante arma «Mi lista» y la envía con nombre y teléfono. No se cobra nada en línea.
+- Caja y administración la atienden en **Solicitudes en línea**: crean la cotización (queda por aprobar en el POS) o la descartan.
+- Cotizada la solicitud, **Enviar por WhatsApp** abre el chat con el mensaje y un enlace firmado a la cotización, que se puede guardar como PDF. El enlace solo abre si el sistema está publicado. `STORE_COUNTRY_CODE` (504) se antepone a los teléfonos de 8 dígitos.
+- En el punto de venta se busca la cotización del cliente por nombre, teléfono o número.
+- API: `GET /api/tienda/productos`, `POST /api/tienda/solicitudes` (públicas) y `/api/solicitudes` (con token).
+- Requiere `php artisan migrate` y `npm run build`. El botón de WhatsApp aparece al definir `STORE_WHATSAPP` en `.env`.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
