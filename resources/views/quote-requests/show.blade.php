@@ -19,7 +19,11 @@
             <table class="data-table">
                 <caption>Productos solicitados</caption>
                 <thead>
-                    <tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Precio visto</th><th scope="col">Subtotal</th></tr>
+                    <tr><th scope="col">SKU</th><th scope="col">Producto</th><th scope="col">Cantidad</th>
+                        @if ($record->status !== 'quoted')
+                            <th scope="col">Existencias</th>
+                        @endif
+                        <th scope="col">Precio visto</th><th scope="col">Subtotal</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($record->items as $item)
@@ -27,6 +31,15 @@
                             <th scope="row">{{ $item['sku'] }}</th>
                             <td>{{ $item['name'] }}</td>
                             <td>{{ (float) $item['quantity'] }} {{ $item['unit'] }}</td>
+                            @if ($record->status !== 'quoted')
+                                <td>
+                                    @if ($short = $shortages[$item['product_id']] ?? null)
+                                        <span class="stock-badge stock-badge--empty">{{ $short['available'] > 0 ? 'Solo hay '.(float) $short['available'] : 'Agotado' }}</span>
+                                    @else
+                                        <span class="stock-badge stock-badge--normal">Alcanza</span>
+                                    @endif
+                                </td>
+                            @endif
                             <td>L {{ $item['unit_price'] }}</td>
                             <td>L {{ $item['subtotal'] }}</td>
                         </tr>
@@ -37,7 +50,22 @@
         <strong>Total estimado L {{ $record->total }}</strong>
     </section>
 
-    @if ($record->status === 'pending')
+    @if ($notice)
+        <section class="content-card module-stack max-w-xl">
+            <h2 class="font-semibold">Sin existencias</h2>
+            <p class="text-sm">No se puede cotizar. Avisale al cliente y descartá la solicitud.</p>
+            <div class="inline-actions">
+                <a class="button" href="{{ $notice }}" target="_blank" rel="noopener">Avisar por WhatsApp</a>
+                @if ($record->status === 'pending')
+                    <x-ui.form :action="route('quote-requests.dismiss', $record->id)">
+                        <button class="button button--secondary" type="submit">Descartar solicitud</button>
+                    </x-ui.form>
+                @endif
+            </div>
+        </section>
+    @endif
+
+    @if ($record->status === 'pending' && ! $notice)
         <section class="content-card module-stack max-w-xl">
             <h2 class="font-semibold">Crear cotización</h2>
             <p class="text-sm">La cotización usa los precios vigentes y queda por aprobar en el punto de venta.</p>
@@ -53,7 +81,7 @@
                 <button class="button button--secondary" type="submit">Descartar solicitud</button>
             </x-ui.form>
         </section>
-    @else
+    @elseif ($record->status !== 'pending')
         <p>Atendida por {{ $record->handler->name }} el {{ $record->handled_at->timezone(\App\FerreStock\Queries::REPORT_TIMEZONE)->format('d/m/Y H:i') }}.
             @if ($record->quote_id)
                 Cotización #{{ $record->quote_id }}.

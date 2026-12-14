@@ -34,6 +34,13 @@ class Inventory
         return Decimal::sub(Decimal::sub($balance->physical, $balance->reserved), $balance->damaged);
     }
 
+    /** Lo que se puede vender hoy de un producto, sumando todas las ubicaciones activas. */
+    public static function totalAvailable(int $product): string
+    {
+        return Stock::where('product_id', $product)->whereHas('location', fn ($location) => $location->where('active', true))->get()
+            ->reduce(fn (string $total, Stock $balance) => Decimal::add($total, self::available($balance)), Decimal::ZERO);
+    }
+
     public function apply(ModelBase $origin, string $kind, int $product, int $location, string $quantity, string $physical = '0', string $reserved = '0', string $damaged = '0'): void
     {
         RuleViolation::ensure($this->operations->allowsBusinessWrite() && $origin->exists, 'Se requiere un documento persistido dentro de la operación.');

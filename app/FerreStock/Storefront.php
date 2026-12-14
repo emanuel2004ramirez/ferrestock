@@ -127,10 +127,6 @@ class Storefront
             return null;
         }
         $pdf = URL::temporarySignedRoute('store.quotation', $quote->valid_until->addDays(30), ['quote' => $quote->id]);
-        $phone = preg_replace('/\D+/', '', $request->phone);
-        if (strlen($phone) === 8) {
-            $phone = config('store.country_code').$phone;
-        }
         $message = implode("\n", [
             "Hola, {$request->name}. Su cotización #{$quote->id} de FerreStock:",
             ...$quote->quoteLines->map(fn ($line) => '• '.(float) $line->quantity." {$line->product_name}: L {$line->subtotal}"),
@@ -139,7 +135,57 @@ class Storefront
             'Al venir a la tienda, dé su nombre.',
         ]);
 
-        return ['pdf' => $pdf, 'whatsapp' => "https://wa.me/$phone?text=".rawurlencode($message)];
+        return ['pdf' => $pdf, 'whatsapp' => $this->whatsapp($request->phone, $message)];
+    }
+
+    /**
+     * Productos de la solicitud que hoy no alcanzan.
+     *
+     * @return array<int, array{name: string, available: string}> por producto
+     */
+    public function shortages(QuoteRequest $request): array
+    {
+        $wanted = [];
+        foreach ($request->items as $item) {
+            $wanted[$item['product_id']] = [
+                'name' => $item['name'],
+                'quantity' => Decimal::add($wanted[$item['product_id']]['quantity'] ?? Decimal::ZERO, $item['quantity']),
+            ];
+        }
+        $shortages = [];
+        foreach ($wanted as $product => $line) {
+            $available = Inventory::totalAvailable($product);
+            if (! Decimal::atLeast($available, $line['quantity'])) {
+                $shortages[$product] = ['name' => $line['name'], 'available' => $available];
+            }
+        }
+
+        return $shortages;
+    }
+
+    /**
+     * Mensaje para avisar que no se puede cotizar. No lleva cantidades: el público no las ve.
+     *
+     * @param  array<int, array{name: string, available: string}>  $shortages
+     */
+    public function outOfStockNotice(QuoteRequest $request, array $shortages): string
+    {
+        return $this->whatsapp($request->phone, implode("\n", [
+            "Hola, {$request->name}. Le saluda FerreStock.",
+            'Por el momento no podemos cotizar su solicitud:',
+            ...array_map(fn (array $line) => "• {$line['name']}: ".(bccomp($line['available'], '0', 4) > 0 ? 'no tenemos la cantidad que pidió' : 'agotado'), array_values($shortages)),
+            'Puede consultarnos en los próximos días.',
+        ]));
+    }
+
+    private function whatsapp(string $phone, string $message): string
+    {
+        $phone = preg_replace('/\D+/', '', $phone);
+        if (strlen($phone) === 8) {
+            $phone = config('store.country_code').$phone;
+        }
+
+        return "https://wa.me/$phone?text=".rawurlencode($message);
     }
 
     /**

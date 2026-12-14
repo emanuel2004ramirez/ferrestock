@@ -19,6 +19,12 @@
                 <button class="button" type="submit">Aceptar y vender</button>
             </x-ui.form>
         @endif
+        @if (in_array($state, ['Aceptada', 'Por aprobar'], true))
+            <x-ui.form :action="route('pos.quotes.status', $quote->id)" onsubmit="return confirm('¿Anular esta cotización? Ya no se podrá vender.')">
+                <input type="hidden" name="status" value="{{ $state === 'Aceptada' ? 'cancelled' : 'rejected' }}">
+                <button class="button button--secondary" type="submit">{{ $state === 'Aceptada' ? 'Anular' : 'Rechazar' }}</button>
+            </x-ui.form>
+        @endif
     </div>
 @empty
     @if (filled($search))

@@ -6,6 +6,8 @@ use App\FerreStock\Actor;
 use App\FerreStock\Catalog;
 use App\FerreStock\Inventory;
 use App\FerreStock\Operation;
+use App\FerreStock\QuoteService;
+use App\FerreStock\RuleViolation;
 use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Product;
@@ -207,7 +209,7 @@ class StorefrontTest extends TestCase
         $this->assertStringContainsString($share['pdf'], rawurldecode($share['whatsapp']));
 
         $this->app['auth']->forgetGuards();
-        $this->get($share['pdf'])->assertOk()->assertSee(['Ana López', 'Cemento', 'Total L 25.00', 'Imprimir / Guardar PDF']);
+        $this->get($share['pdf'])->assertOk()->assertSee(['Ana López', 'Martillo', 'Total L 25.00', 'Imprimir / Guardar PDF']);
         $this->get('/cotizacion/'.Quote::sole()->id)->assertForbidden();
 
         $this->travel(2)->weeks();
@@ -230,6 +232,22 @@ class StorefrontTest extends TestCase
         $this->post("/pos/cotizaciones/$quote/estado", ['status' => 'accepted'])->assertRedirect("/pos?quote=$quote");
         $this->get('/pos?cliente=Ana')->assertOk()->assertSee('Vender');
         $this->get("/pos?quote=$quote")->assertOk()->assertSee('Entrega por producto');
+    }
+
+    public function test_cashier_can_cancel_a_quote_that_was_already_accepted(): void
+    {
+        $request = $this->pendingRequest();
+        $this->actingAs($this->cashier)->post("/solicitudes/$request->id/cotizar", ['valid_until' => today()->addWeek()->toDateString()]);
+        $quote = Quote::sole();
+
+        $this->get('/pos?buscar=1&cliente=ana', ['X-Requested-With' => 'XMLHttpRequest'])->assertSee('Rechazar');
+        $this->post("/pos/cotizaciones/$quote->id/estado", ['status' => 'accepted']);
+        $this->get("/pos?quote=$quote->id")->assertOk()->assertSee('Anular cotización');
+        $this->get('/pos?buscar=1&cliente=ana', ['X-Requested-With' => 'XMLHttpRequest'])->assertSee('value="cancelled"', false);
+        $this->post("/pos/cotizaciones/$quote->id/estado", ['status' => 'cancelled'])->assertRedirect('/pos')->assertSessionHasNoErrors();
+
+        $this->assertSame('cancelled', $quote->fresh()->status);
+        $this->get('/pos?buscar=1&cliente=ana', ['X-Requested-With' => 'XMLHttpRequest'])->assertSee('No vigente')->assertDontSee('Aceptar y vender');
     }
 
     public function test_returning_customer_is_suggested_by_phone(): void
@@ -265,11 +283,51 @@ class StorefrontTest extends TestCase
         $this->assertSame($suggested ? 'name' : null, $known['match'] ?? null);
     }
 
+    public function test_a_request_without_stock_cannot_be_quoted_and_offers_to_tell_the_customer(): void
+    {
+        $request = $this->pendingRequest();
+        $request->update(['items' => [
+            ['product_id' => $this->paint, 'sku' => 'PAINT', 'name' => 'Pintura', 'unit' => 'Unidad', 'quantity' => '3.0000', 'unit_price' => '12.50', 'subtotal' => '37.50'],
+            ['product_id' => $this->cement, 'sku' => 'CEMENT', 'name' => 'Cemento', 'unit' => 'Unidad', 'quantity' => '1.0000', 'unit_price' => '12.50', 'subtotal' => '12.50'],
+        ]]);
+
+        $this->actingAs($this->cashier)->get("/solicitudes/$request->id")->assertOk()
+            ->assertSee(['Solo hay 2', 'Agotado', 'Avisar por WhatsApp'])->assertDontSee('Crear cotización</button>', false);
+        $this->post("/solicitudes/$request->id/cotizar", ['valid_until' => today()->addWeek()->toDateString()])->assertSessionHasErrors('request');
+
+        $this->assertSame([0, 0, 'pending'], [Quote::count(), Customer::count(), $request->refresh()->status]);
+        Sanctum::actingAs($this->cashier);
+        $this->getJson("/api/solicitudes/$request->id")->assertJsonPath("data.shortages.$this->paint.available", '2.0000');
+    }
+
+    public function test_lines_of_the_same_product_cannot_add_up_past_the_stock(): void
+    {
+        $customer = null;
+        $this->asAdmin(function () use (&$customer): void {
+            $customer = app(Catalog::class)->save(Customer::class, ['code' => 'C1', 'name' => 'Cliente', 'kind' => 'person']);
+        });
+        Sanctum::actingAs($this->cashier);
+        $line = ['product_id' => $this->paint, 'quantity' => 2];
+
+        $this->assertRuleRejects(fn () => app(QuoteService::class)->draft($customer, today()->addWeek()->toDateString(), [$line, $line]));
+        $this->assertSame(0, Quote::count());
+    }
+
+    private function assertRuleRejects(callable $work): void
+    {
+        try {
+            $work();
+            $this->fail('Se esperaba que la cotización se rechazara.');
+        } catch (RuleViolation $exception) {
+            $this->assertStringContainsString('Pintura', $exception->getMessage());
+        }
+    }
+
     private function pendingRequest(): QuoteRequest
     {
         return QuoteRequest::factory()->create([
             'name' => 'Ana López', 'total' => '25.00',
-            'items' => [['product_id' => $this->cement, 'sku' => 'CEMENT', 'name' => 'Cemento', 'unit' => 'Unidad', 'quantity' => '2.0000', 'unit_price' => '12.50', 'subtotal' => '25.00']],
+            'items' => [['product_id' => $this->hammer, 'sku' => 'HAMMER', 'name' => 'Martillo', 'unit' => 'Unidad', 'quantity' => '2.0000', 'unit_price' => '12.50', 'subtotal' => '25.00']],
         ]);
     }
 

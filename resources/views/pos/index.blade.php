@@ -159,6 +159,12 @@
             <script src="{{ asset('pos.js') }}" defer></script>
         @endpush
     @endunless
+    @if($quote)
+        <x-ui.form :action="route('pos.quotes.status', $quote->id)" class="justify-self-start" onsubmit="return confirm('¿Anular esta cotización? Ya no se podrá vender.')">
+            <input type="hidden" name="status" value="cancelled">
+            <button class="button button--secondary" type="submit">Anular cotización</button>
+        </x-ui.form>
+    @endif
     @if($document = $quote ?? $sale)
         <form class="module-stack items-start lg:grid-cols-[minmax(0,1fr)_18rem]" method="post" id="checkout" data-cash-open="{{ isset($cashShift) ? 1 : 0 }}" data-total="{{ $document->total }}" data-retry="{{ old('request_key') ? 1 : 0 }}" action="{{ $quote ? route('pos.convert',$quote) : route('pos.confirm',$sale) }}">
             @csrf

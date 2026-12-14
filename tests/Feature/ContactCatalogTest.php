@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\FerreStock\Catalog;
+use App\FerreStock\Inventory;
 use App\FerreStock\PurchaseService;
 use App\FerreStock\Queries;
 use App\FerreStock\QuoteService;
@@ -100,6 +101,7 @@ class ContactCatalogTest extends TestCase
         $provider = $catalog->save(Provider::class, ['code' => 'PRO', 'name' => 'Proveedor histórico']);
         $location = $catalog->save(Location::class, ['code' => 'TDA', 'name' => 'Tienda', 'kind' => 'store']);
         $items = ['product_id' => $product, 'quantity' => 2];
+        app(Inventory::class)->adjust($product, $location, 'initial', 5, 'Existencia inicial', 'initial');
         $sales = app(SaleService::class);
         $sale = $sales->draft($customer, [$items]);
         $quote = app(QuoteService::class)->draft($customer, now()->addDay()->toDateString(), [$items]);

@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\Sale;
 use App\Models\Unit;
 use App\Models\User;
@@ -63,5 +64,29 @@ class CashShiftTest extends TestCase
         $this->post("/pos/caja/$refundShift->id/cerrar", ['counted_cash' => '485', 'request_key' => 'admin-close'])->assertSessionHasNoErrors();
         $this->assertSame('0.00', $refundShift->fresh()->difference);
         $this->assertSame('515.00', $shift->fresh()->expected_cash);
+    }
+
+    public function test_an_admin_without_a_shift_refunds_from_the_drawer_that_collected_the_sale(): void
+    {
+        $admin = User::factory()->create(['active' => true, 'role' => 'admin']);
+        $cashier = User::factory()->create(['active' => true, 'role' => 'cashier']);
+        $this->actingAs($admin);
+        $catalog = app(Catalog::class);
+        $store = $catalog->save(Location::class, ['code' => 'T1', 'name' => 'Tienda', 'kind' => 'store']);
+        $customer = $catalog->save(Customer::class, ['code' => 'MOST', 'name' => 'Mostrador', 'kind' => 'counter']);
+        $unit = $catalog->save(Unit::class, ['code' => 'U', 'name' => 'Unidad', 'fractional' => false]);
+        $product = $catalog->save(Product::class, ['sku' => 'A1', 'name' => 'Martillo', 'unit_id' => $unit, 'price' => '20']);
+        app(Inventory::class)->adjust($product, $store, 'initial', 2, 'Inicio', 'initial');
+
+        $this->actingAs($cashier)->post('/pos/caja/abrir', ['location_id' => $store, 'register' => '1', 'opening_cash' => '500', 'request_key' => 'open']);
+        $this->post('/pos', ['customer_id' => $customer, 'items' => [['product_id' => $product, 'quantity' => 1]]]);
+        $sale = Sale::sole();
+        $this->post("/pos/$sale->id/confirmar", ['allocations' => [$sale->saleLines()->sole()->id => [$store => 1]], 'cash' => '20', 'request_key' => 'sale'])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post("/ventas/$sale->id/anular", ['reason' => 'Cliente desistió', 'request_key' => 'void'])->assertSessionHasNoErrors();
+
+        $this->assertSame(CashShift::sole()->id, (int) Refund::sole()->cash_shift_id);
+        $this->actingAs($cashier)->get('/pos/caja')->assertOk()->assertSee('L 500.00');
     }
 }

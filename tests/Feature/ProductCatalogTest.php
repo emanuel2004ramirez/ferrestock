@@ -149,7 +149,7 @@ class ProductCatalogTest extends TestCase
             'product_id' => $product, 'code' => 'CAJA', 'name' => 'Caja de doce', 'factor' => '12', 'fractional' => false,
         ])->assertCreated()->json('data.id');
 
-        app(Inventory::class)->adjust($product, $location, 'initial', 40, 'Existencia inicial', 'initial');
+        app(Inventory::class)->adjust($product, $location, 'initial', 60, 'Existencia inicial', 'initial');
         $sales = app(SaleService::class);
         $items = ['product_id' => $product, 'presentation_id' => $presentation, 'quantity' => '2'];
         $sale = $sales->draft($customer, [$items]);

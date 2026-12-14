@@ -37,12 +37,15 @@ class QuoteRequestController extends Controller
         $record = QuoteRequest::with(['handler:id,name', 'quote.quoteLines'])->findOrFail($quoteRequest);
         $share = $this->store->share($record);
         $known = $record->status === 'pending' ? $this->store->knownCustomer($record) : null;
+        $shortages = $record->status === 'quoted' ? [] : $this->store->shortages($record);
+        $notice = $shortages === [] ? null : $this->store->outOfStockNotice($record, $shortages);
         if ($request->is('api/*')) {
-            return response()->json(['data' => $record->unsetRelation('quote')->toArray() + ['share' => $share, 'known_customer' => $known]]);
+            return response()->json(['data' => $record->unsetRelation('quote')->toArray() + ['share' => $share, 'known_customer' => $known, 'shortages' => $shortages]]);
         }
 
         return view('quote-requests.show', [
             'record' => $record, 'share' => $share, 'known' => $known, 'user' => $request->user(),
+            'shortages' => $shortages, 'notice' => $notice,
             'customers' => $record->status === 'pending'
                 ? Customer::where('active', true)->where('kind', '!=', 'counter')->orderBy('name')->pluck('name', 'id')->all()
                 : [],

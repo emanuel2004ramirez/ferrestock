@@ -17,6 +17,19 @@ class CashDrawer
         return CashShift::where('created_by', $user->id)->whereNull('closed_at')->first();
     }
 
+    /**
+     * Turno del que sale un reembolso en efectivo: el que está abierto en la caja donde se cobró,
+     * aunque sea de otra persona. Si esa caja está cerrada, el turno propio de quien reembolsa.
+     */
+    public function forRefund(?int $collectedShift, User $user): ?CashShift
+    {
+        $collected = $collectedShift === null ? null : CashShift::find($collectedShift);
+        $sameRegister = $collected === null ? null : CashShift::where('location_id', $collected->location_id)
+            ->where('register', $collected->register)->whereNull('closed_at')->first();
+
+        return $sameRegister ?? $this->active($user);
+    }
+
     public function open(int $location, string $register, string $fund, string $key): int
     {
         $register = strtoupper(trim($register));

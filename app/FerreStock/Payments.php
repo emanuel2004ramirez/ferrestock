@@ -70,8 +70,9 @@ class Payments
             if (bccomp($portion, '0', 2) > 0) {
                 $shift = null;
                 if ($payment->method === 'cash') {
-                    $shift = $this->drawer->active($this->actor->user());
-                    RuleViolation::ensure($payment->cash_shift_id === null || $shift !== null, 'Abrí un turno para registrar el reembolso en efectivo.');
+                    $shift = $this->drawer->forRefund($payment->cash_shift_id, $this->actor->user());
+                    RuleViolation::ensure($payment->cash_shift_id === null || $shift !== null,
+                        'La caja donde se cobró está cerrada. Abrí esa caja o un turno propio para registrar el reembolso en efectivo.');
                 }
                 Refund::create([
                     'cash_shift_id' => $shift?->id,

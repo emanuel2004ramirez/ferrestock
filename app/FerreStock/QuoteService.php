@@ -28,8 +28,16 @@ class QuoteService
                 $old->delete();
             }
             $current = [];
+            $wanted = [];
             foreach ($lines as $input) {
-                $current[] = QuoteLine::create($this->pricing->build($input) + ['quote_id' => $quote->id]);
+                $line = QuoteLine::create($this->pricing->build($input) + ['quote_id' => $quote->id]);
+                $current[] = $line;
+                // Un producto puede venir en varias líneas o presentaciones: se compara la suma en unidades base.
+                $wanted[$line->product_id] = Decimal::add($wanted[$line->product_id] ?? Decimal::ZERO, $line->base_quantity);
+                RuleViolation::ensure(
+                    Decimal::atLeast(Inventory::totalAvailable($line->product_id), $wanted[$line->product_id]),
+                    "No hay existencias suficientes de {$line->product_name}. No se puede cotizar.",
+                );
             }
             $quote->update(['total' => $this->pricing->total($current)]);
 
