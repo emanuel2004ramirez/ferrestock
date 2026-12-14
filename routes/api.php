@@ -52,6 +52,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,api-auth', 'restrict.display']
         Route::post('/', [UserController::class, 'store']);
         Route::get('/{user}', [UserController::class, 'show']);
         Route::patch('/{user}/acceso', [UserController::class, 'update']);
+        Route::patch('/{user}/clave', [UserController::class, 'password']);
         Route::get('/{user}/auditoria', [UserController::class, 'audit']);
     });
 });

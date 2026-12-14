@@ -105,6 +105,11 @@
                                 @elseif ($catalog === 'proveedores')
                                     <a href="{{ route('catalogs.index', ['catalog' => 'producto-proveedor', 'provider_id' => $record->id]) }}">Productos asociados</a>
                                 @endif
+                                @php($toTrash = auth()->user()->can('view-trash'))
+                                <x-ui.form :action="route('catalogs.destroy', [$catalog, $record->id])" method="DELETE"
+                                    :onsubmit="$toTrash ? 'return confirm(\'¿Enviar este registro a la papelera?\')' : 'return confirm(\'¿Eliminar este registro?\')'">
+                                    <button type="submit" class="button button--secondary">{{ $toTrash ? 'Papelera' : 'Eliminar' }}</button>
+                                </x-ui.form>
                             </div>
                         @endif
                     </td>

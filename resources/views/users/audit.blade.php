@@ -12,7 +12,7 @@
         <p><strong>{{ $account->name }}</strong> · {{ $account->email }}</p>
         <x-ui.form :action="route('users.audit', $account)" method="GET" class="filter-form" data-list-form data-region="audit-list">
             <x-ui.input name="q" label="Nombre de quien realizó el cambio" type="search" :value="$filters['q'] ?? ''" maxlength="100" />
-            <x-ui.select name="action" label="Acción" :options="['' => 'Todas', 'bootstrapped' => 'Cuenta inicial', 'created' => 'Creación', 'access_changed' => 'Cambio de acceso']" :value="$filters['action'] ?? ''" :restore-old="false" />
+            <x-ui.select name="action" label="Acción" :options="['' => 'Todas', 'bootstrapped' => 'Cuenta inicial', 'created' => 'Creación', 'access_changed' => 'Cambio de acceso', 'password_reset' => 'Cambio de contraseña']" :value="$filters['action'] ?? ''" :restore-old="false" />
             <button class="button" type="submit">Buscar</button>
             <a href="{{ route('users.audit', $account) }}">Limpiar</a>
         </x-ui.form>

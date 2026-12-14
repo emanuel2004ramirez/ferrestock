@@ -117,6 +117,26 @@ class RoleAccessTest extends TestCase
         $this->call($method, $path, server: ['HTTP_ACCEPT' => 'application/json'])->assertForbidden();
     }
 
+    #[TestWith(['cashier', ['/pos', '/ventas', '/solicitudes', '/despachos', '/inventario', '/catalogos/clientes']])]
+    #[TestWith(['warehouse', ['/compras', '/despachos', '/despachos/validar', '/traslados', '/inventario']])]
+    public function test_staff_only_reaches_the_screens_of_their_job(string $role, array $allowed): void
+    {
+        $this->actingAs($this->user($role));
+        $all = ['/pos', '/ventas', '/solicitudes', '/despachos', '/despachos/validar', '/compras', '/traslados', '/inventario',
+            '/catalogos/clientes', '/catalogos/productos', '/catalogos/ubicaciones', '/asistente', '/reportes/ventas', '/reportes/existencias', '/usuarios'];
+        $menu = $this->get('/inicio')->assertOk();
+
+        foreach ($all as $path) {
+            $link = 'href="'.url($path).'"';
+            if (in_array($path, $allowed, true)) {
+                $this->get($path)->assertOk();
+            } else {
+                $this->get($path)->assertForbidden();
+                $menu->assertDontSee($link, false);
+            }
+        }
+    }
+
     public function test_cashier_registers_customers_but_cannot_change_catalogs(): void
     {
         $this->actingAs($this->user('cashier'));

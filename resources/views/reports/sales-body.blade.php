@@ -1,7 +1,8 @@
 @php($money = fn ($value) => 'L '.number_format((float) $value, 2))
 @php($methods = ['cash' => 'Efectivo', 'card' => 'Tarjeta', 'transfer' => 'Transferencia', 'other' => 'Otro'])
 <div class="flex flex-wrap gap-2 print:hidden">
-    <a class="button button--secondary" href="{{ route('reports.sales', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV para Excel</a>
+    <a class="button button--secondary" href="{{ route('reports.sales', ['export' => 'xlsx'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar Excel</a>
+    <a class="button button--secondary" href="{{ route('reports.sales', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV</a>
     <button class="button button--secondary" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
 </div>
 <p>Del {{ $from }} al {{ $to }} · {{ $report['count'] }} ventas confirmadas</p>

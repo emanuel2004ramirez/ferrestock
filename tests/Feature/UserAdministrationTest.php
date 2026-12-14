@@ -88,6 +88,36 @@ class UserAdministrationTest extends TestCase
         $this->getJson('/api/me', ['Authorization' => 'Bearer '.$second->plainTextToken])->assertUnauthorized();
     }
 
+    public function test_root_resets_a_password_and_closes_open_tokens(): void
+    {
+        $root = User::factory()->create(['role' => 'root', 'active' => true]);
+        $cashier = User::factory()->create(['role' => 'cashier', 'active' => true]);
+        $cashier->createToken('api');
+        $fields = ['password' => 'Nueva-Clave-2026', 'password_confirmation' => 'Nueva-Clave-2026'];
+
+        $this->actingAs($root)->get(route('users.edit', $cashier))->assertOk()->assertSee('Cambiar contraseña');
+        $this->patch(route('users.password', $cashier), ['password' => 'corta', 'password_confirmation' => 'corta'])
+            ->assertRedirect(route('users.edit', $cashier))->assertSessionHasErrors('password');
+        $this->patch(route('users.password', $cashier), $fields)->assertSessionHasNoErrors()->assertRedirect(route('users.edit', $cashier));
+
+        $this->assertTrue(Hash::check('Nueva-Clave-2026', $cashier->fresh()->password));
+        $this->assertSame(0, $cashier->tokens()->count());
+        $this->assertDatabaseHas('audit_logs', ['entity' => 'users', 'entity_id' => $cashier->id, 'action' => 'password_reset', 'actor_id' => $root->id]);
+        $this->get(route('users.audit', $cashier))->assertOk()->assertSee('Cambio de contraseña');
+    }
+
+    public function test_an_admin_cannot_reset_passwords(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'active' => true]);
+        $cashier = User::factory()->create(['role' => 'cashier', 'active' => true]);
+        $fields = ['password' => 'Nueva-Clave-2026', 'password_confirmation' => 'Nueva-Clave-2026'];
+
+        $this->actingAs($admin)->get(route('users.edit', $cashier))->assertOk()->assertDontSee('Cambiar contraseña');
+        $this->patch(route('users.password', $cashier), $fields)->assertForbidden();
+
+        $this->assertFalse(Hash::check('Nueva-Clave-2026', $cashier->fresh()->password));
+    }
+
     public function test_last_active_admin_cannot_be_disabled_or_demoted(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'active' => true]);

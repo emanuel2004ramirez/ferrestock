@@ -61,7 +61,7 @@ class ReportRequest extends FormRequest
             }],
         ];
 
-        return ['export' => ['nullable', 'in:csv']] + match (true) {
+        return ['export' => ['nullable', 'in:csv,xlsx']] + match (true) {
             $this->routeIs('*reports.top-products') => $period + [
                 'order' => ['nullable', 'in:units,amount'],
                 'limit' => ['nullable', 'in:5,10,20,50,100'],

@@ -10,7 +10,7 @@
             @if ($trash)
                 <a href="{{ route('catalogs.index', $catalog) }}">Volver al catálogo</a>
             @else
-                @can('manage-catalogs')
+                @can('view-trash')
                     <a href="{{ route('catalogs.trash', $catalog) }}">Papelera</a>
                 @endcan
                 @can('create-catalog', $catalog)

@@ -1,5 +1,5 @@
 @php
-    $actionLabels = ['bootstrapped' => 'Cuenta inicial', 'created' => 'Creación', 'access_changed' => 'Cambio de acceso'];
+    $actionLabels = ['bootstrapped' => 'Cuenta inicial', 'created' => 'Creación', 'access_changed' => 'Cambio de acceso', 'password_reset' => 'Cambio de contraseña'];
     $accessLabel = function (array $access): string {
         if ($access === []) {
             return '—';

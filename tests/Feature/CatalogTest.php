@@ -14,6 +14,7 @@ use App\Models\SaleLine;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class CatalogTest extends TestCase
@@ -22,7 +23,7 @@ class CatalogTest extends TestCase
 
     public function test_web_catalogs_render_forms_lists_and_soft_delete_workflow(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin', 'active' => true]));
+        $this->actingAs(User::factory()->create(['role' => 'root', 'active' => true]));
 
         $this->get('/catalogos/desconocido')->assertNotFound();
 
@@ -65,7 +66,7 @@ class CatalogTest extends TestCase
         $endpoint = '/api/catalogos/unidades';
         $fields = ['code' => 'M', 'name' => 'Metro', 'fractional' => true];
         $this->getJson($endpoint)->assertUnauthorized();
-        $this->authenticate(User::factory()->create(['role' => 'admin', 'active' => true]));
+        $this->authenticate(User::factory()->create(['role' => 'root', 'active' => true]));
 
         $id = $this->postJson($endpoint, $fields)->assertCreated()->assertJsonPath('data.fractional', true)->json('data.id');
         $this->patchJson("$endpoint/$id", ['name' => 'Metro lineal'])->assertOk();
@@ -76,6 +77,33 @@ class CatalogTest extends TestCase
         $this->postJson($endpoint, $fields)->assertUnprocessable();
         $this->getJson("$endpoint/papelera")->assertOk()->assertJsonPath('data.0.id', $id);
         $this->postJson("$endpoint/$id/restaurar")->assertOk()->assertJsonPath('data.code', 'M');
+    }
+
+    #[TestWith(['admin', 404])]
+    #[TestWith(['cashier', 403])]
+    #[TestWith(['warehouse', 403])]
+    public function test_only_root_can_see_or_restore_deleted_records(string $role, int $status): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'root', 'active' => true]));
+        $id = app(Catalog::class)->save(Unit::class, ['code' => 'M', 'name' => 'Metro']);
+        app(Catalog::class)->trash(Unit::class, $id);
+        $this->actingAs(User::factory()->create(['role' => $role, 'active' => true]));
+
+        $this->get(route('catalogs.trash', 'unidades'))->assertStatus($status);
+        $this->post(route('catalogs.restore', ['unidades', $id]))->assertStatus($status);
+        $this->assertSoftDeleted('units', ['id' => $id]);
+    }
+
+    public function test_admin_delete_looks_permanent(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'active' => true]));
+        $id = app(Catalog::class)->save(Unit::class, ['code' => 'M', 'name' => 'Metro']);
+
+        $this->get(route('catalogs.edit', ['unidades', $id]))->assertOk()->assertSee('Eliminar')->assertDontSee('apelera');
+        $this->get(route('catalogs.index', 'unidades'))->assertSee('>Eliminar</button>', false)->assertDontSee('apelera');
+        $this->delete(route('catalogs.destroy', ['unidades', $id]))->assertSessionHas('status', 'Registro eliminado.');
+
+        $this->assertSoftDeleted('units', ['id' => $id]);
     }
 
     public function test_location_assignment_is_audited_and_limits_warehouse_access(): void
@@ -94,7 +122,7 @@ class CatalogTest extends TestCase
         $this->getJson($endpoint)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $origin);
         $this->getJson("$endpoint/$origin")->assertOk();
         $this->getJson("$endpoint/$destination")->assertForbidden();
-        $this->getJson("$endpoint/papelera")->assertForbidden();
+        $this->getJson("$endpoint/papelera")->assertNotFound();
         $this->patchJson("$endpoint/$origin", ['name' => 'Otro nombre'])->assertForbidden();
 
         $this->authenticate($admin);

@@ -31,7 +31,7 @@ class UserQueries
             ->with('actor:id,name')
             ->where('entity', 'users')
             ->where('entity_id', $user->id)
-            ->whereIn('action', ['bootstrapped', 'created', 'access_changed'])
+            ->whereIn('action', ['bootstrapped', 'created', 'access_changed', 'password_reset'])
             ->when(isset($filters['action']), fn (Builder $query) => $query->where('action', $filters['action']))
             ->when(isset($filters['q']), fn (Builder $query) => $query->whereHas(
                 'actor', fn (Builder $actor) => $actor->whereLike('name', '%'.$filters['q'].'%'),

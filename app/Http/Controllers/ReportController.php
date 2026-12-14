@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\FerreStock\Queries;
+use App\FerreStock\Xlsx;
 use App\Http\Requests\ReportRequest;
 use App\Models\Location;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -26,7 +28,7 @@ class ReportController extends Controller
         return redirect()->route($request->user()->role === 'warehouse' ? 'reports.stock' : 'reports.sales');
     }
 
-    public function sales(ReportRequest $request): View|JsonResponse|StreamedResponse
+    public function sales(ReportRequest $request): View|JsonResponse|StreamedResponse|BinaryFileResponse
     {
         [$from, $to] = $request->period();
         $report = $this->queries->salesReport($from, $to);
@@ -36,8 +38,8 @@ class ReportController extends Controller
             return response()->json(['data' => $report + ['from' => $from, 'to' => $to], 'rules' => $rules]);
         }
 
-        if ($request->validated('export') === 'csv') {
-            return $this->csv('ventas', [
+        if ($request->validated('export') !== null) {
+            return $this->export($request, 'ventas', [
                 ['Desde', $from, 'Hasta', $to],
                 ['Ventas confirmadas', 'Bruto (L)', 'Reembolsos (L)', 'Neto (L)'],
                 [$report['count'], $report['gross'], $report['refunds'], $report['net']],
@@ -50,7 +52,7 @@ class ReportController extends Controller
         return view($request->ajax() ? 'reports.sales-body' : 'reports.sales', compact('report', 'rules', 'from', 'to') + ['user' => $request->user()]);
     }
 
-    public function topProducts(ReportRequest $request): View|JsonResponse|StreamedResponse
+    public function topProducts(ReportRequest $request): View|JsonResponse|StreamedResponse|BinaryFileResponse
     {
         [$from, $to] = $request->period();
         $order = $request->validated('order') ?? 'units';
@@ -62,8 +64,8 @@ class ReportController extends Controller
             return response()->json(['data' => $rows, 'from' => $from, 'to' => $to, 'order' => $order, 'limit' => $limit, 'rules' => $rules]);
         }
 
-        if ($request->validated('export') === 'csv') {
-            return $this->csv('productos', [
+        if ($request->validated('export') !== null) {
+            return $this->export($request, 'productos', [
                 ['Desde', $from, 'Hasta', $to],
                 ['Puesto', 'SKU', 'Producto', 'Vendido', 'Cancelado', 'Devuelto', 'Unidades netas', 'Neto (L)'],
                 ...array_map(fn (array $row) => [$row['rank'], $row['sku'], $row['name'], $row['sold'], $row['cancelled'], $row['returned'], $row['net_units'], $row['net_amount']], $rows),
@@ -73,7 +75,7 @@ class ReportController extends Controller
         return view($request->ajax() ? 'reports.top-products-body' : 'reports.top-products', compact('rows', 'rules', 'from', 'to', 'order', 'limit') + ['user' => $request->user()]);
     }
 
-    public function stock(ReportRequest $request): View|JsonResponse|StreamedResponse
+    public function stock(ReportRequest $request): View|JsonResponse|StreamedResponse|BinaryFileResponse
     {
         $user = $request->user();
         $location = $request->integer('location_id') ?: null;
@@ -86,8 +88,8 @@ class ReportController extends Controller
         if ($request->is('api/*')) {
             return response()->json(['data' => $totals, 'stock' => $rows, 'rules' => $rules]);
         }
-        if ($request->validated('export') === 'csv') {
-            $export = function () use ($location, $below, $search, $rows): iterable {
+        if ($request->validated('export') !== null) {
+            $batches = function () use ($location, $below, $search, $rows): iterable {
                 yield ['SKU', 'Producto', 'Ubicación', 'Físico', 'Reservado', 'Dañado', 'Disponible', 'Mínimo'];
                 for ($page = 1; $page <= $rows->lastPage(); $page++) {
                     $batch = $page === $rows->currentPage() ? $rows : $this->queries->stock(null, $location, $below, $page, $search);
@@ -97,7 +99,7 @@ class ReportController extends Controller
                 }
             };
 
-            return $this->csv('existencias', $export());
+            return $this->export($request, 'existencias', $batches());
         }
 
         if ($request->ajax()) {
@@ -108,6 +110,18 @@ class ReportController extends Controller
             ->orderBy('name')->pluck('name', 'id')->all();
 
         return view('reports.stock', compact('totals', 'rows', 'rules', 'locations', 'user'));
+    }
+
+    private function export(ReportRequest $request, string $name, iterable $rows): StreamedResponse|BinaryFileResponse
+    {
+        if ($request->validated('export') === 'csv') {
+            return $this->csv($name, $rows);
+        }
+
+        return response()->download(Xlsx::write($rows), "ferrestock-$name.xlsx", [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'no-store',
+        ])->deleteFileAfterSend();
     }
 
     private function csv(string $name, iterable $rows): StreamedResponse

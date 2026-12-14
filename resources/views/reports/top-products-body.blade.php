@@ -1,6 +1,7 @@
 @php($money = fn ($value) => 'L '.number_format((float) $value, 2))
 <div class="flex flex-wrap gap-2 print:hidden">
-    <a class="button button--secondary" href="{{ route('reports.top-products', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV para Excel</a>
+    <a class="button button--secondary" href="{{ route('reports.top-products', ['export' => 'xlsx'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar Excel</a>
+    <a class="button button--secondary" href="{{ route('reports.top-products', ['export' => 'csv'] + request()->only('from', 'to', 'order', 'limit', 'q', 'location_id', 'below_minimum')) }}">Descargar CSV</a>
     <button class="button button--secondary" type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
 </div>
 @if (count($rows))

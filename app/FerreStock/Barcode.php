@@ -26,7 +26,7 @@ final class Barcode
     {
         $record->barcode = $value === null ? null : self::normalize($value);
         if ($record->barcode !== null) {
-            RuleViolation::ensure(! Presentation::withTrashed()->where('barcode', $record->barcode)->when($record->exists, fn ($q) => $q->whereKeyNot($record->id))->exists(), 'Código de barras registrado, incluso en papelera.');
+            RuleViolation::ensure(! Presentation::withTrashed()->where('barcode', $record->barcode)->when($record->exists, fn ($q) => $q->whereKeyNot($record->id))->exists(), 'El código de barras ya está en uso.');
         }
     }
 

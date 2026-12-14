@@ -64,6 +64,7 @@ Route::middleware(['auth', 'restrict.display'])->group(function () {
         Route::post('/', [UserController::class, 'store'])->name('store');
         Route::get('/{user}/acceso', [UserController::class, 'edit'])->name('edit');
         Route::patch('/{user}/acceso', [UserController::class, 'update'])->name('update');
+        Route::patch('/{user}/clave', [UserController::class, 'password'])->name('password');
         Route::get('/{user}/auditoria', [UserController::class, 'audit'])->name('audit');
     });
 });

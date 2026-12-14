@@ -5,6 +5,7 @@ namespace App\FerreStock;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserService
@@ -95,6 +96,22 @@ class UserService
             $user->forceFill($valid + ['active' => true])->save();
             $user->tokens()->delete();
             $this->actor->audit('users', $id, 'provisioned', $before, $user->getAttributes());
+        });
+    }
+
+    /** Root pone una contraseña nueva y cierra las sesiones y tokens abiertos de esa cuenta. */
+    public function resetPassword(int $id, string $password): void
+    {
+        $this->operations->run('users.password', ['admin'], function () use ($id, $password) {
+            RuleViolation::ensure($this->actor->user()->role === 'root', 'Solo root reinicia contraseñas.');
+            $user = User::lockForUpdate()->findOrFail($id);
+            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+            $user->tokens()->delete();
+            // Si root cambia la suya, conserva la sesión desde la que lo hizo.
+            DB::table(config('session.table'))->where('user_id', $id)
+                ->when(request()->hasSession(), fn ($query) => $query->where('id', '!=', request()->session()->getId()))
+                ->delete();
+            $this->actor->audit('users', $id, 'password_reset');
         });
     }
 

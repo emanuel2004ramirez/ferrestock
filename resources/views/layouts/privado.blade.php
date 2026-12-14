@@ -49,23 +49,23 @@
                 if ($canStock) {
                     $operations[] = ['label' => 'Traslados', 'url' => route('transfers.index'), 'active' => request()->routeIs('transfers.*')];
                 }
-                $operations[] = ['label' => 'Asistente', 'url' => route('assistant.index'), 'active' => request()->routeIs('assistant.*')];
-                $operations[] = ['label' => 'Reportes', 'url' => route('reports.index'), 'active' => request()->routeIs('reports.*')];
+                if ($isAdmin) {
+                    $operations[] = ['label' => 'Asistente', 'url' => route('assistant.index'), 'active' => request()->routeIs('assistant.*')];
+                    $operations[] = ['label' => 'Reportes', 'url' => route('reports.index'), 'active' => request()->routeIs('reports.*')];
+                }
                 $operations[] = ['label' => 'Inventario', 'url' => route('inventory.index'), 'active' => request()->routeIs('inventory.*')];
 
-                foreach (['productos', 'presentaciones', 'categorias', 'marcas', 'unidades'] as $slug) {
-                    $catalogs[] = $catalogLink($slug);
-                }
-
-                if ($user->role !== 'warehouse') {
+                if ($user->hasRole('admin', 'cashier')) {
                     $partners[] = $catalogLink('clientes');
                 }
                 if ($isAdmin) {
+                    foreach (['productos', 'presentaciones', 'categorias', 'marcas', 'unidades'] as $slug) {
+                        $catalogs[] = $catalogLink($slug);
+                    }
                     $partners[] = $catalogLink('proveedores');
                     $partners[] = $catalogLink('producto-proveedor');
+                    $settings[] = $catalogLink('ubicaciones');
                 }
-
-                $settings[] = $catalogLink('ubicaciones');
             }
 
             if (auth()->user()->can('manage-users')) {

@@ -30,7 +30,7 @@ class ContactCatalogTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->admin = User::factory()->create(['role' => 'admin', 'active' => true]);
+        $this->admin = User::factory()->create(['role' => 'root', 'active' => true]);
         $this->actingAs($this->admin, 'web');
         $this->withToken($this->admin->createToken('Pruebas')->plainTextToken);
     }

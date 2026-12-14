@@ -98,7 +98,7 @@
 
         @if ($record->exists)
             <x-ui.form :action="route('catalogs.destroy', [$catalog, $record->id])" method="DELETE">
-                <button type="submit" class="button button--secondary">Enviar a papelera</button>
+                <button type="submit" class="button button--secondary">{{ auth()->user()->can('view-trash') ? 'Enviar a papelera' : 'Eliminar' }}</button>
             </x-ui.form>
         @endif
     </div>

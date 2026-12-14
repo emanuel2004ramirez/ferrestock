@@ -14,6 +14,7 @@ use App\Models\SalesReturnLine;
 use App\Models\TransferLine;
 use App\Models\TransferReceiptLine;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -39,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-users', fn (User $user): bool => $user->active && $user->isAdmin());
         Gate::define('manage-catalogs', fn (User $user): bool => $user->active && $user->isAdmin());
+        // Quien no es root elimina sin enterarse de que el registro puede recuperarse.
+        Gate::define('view-trash', fn (User $user): Response => $user->active && $user->role === 'root'
+            ? Response::allow() : Response::denyAsNotFound());
         // Caja registra clientes nuevos; editar o borrar catálogos sigue siendo de administración.
         Gate::define('create-catalog', fn (User $user, string $catalog): bool => $user->active
             && ($user->isAdmin() || ($user->role === 'cashier' && $catalog === 'clientes')));

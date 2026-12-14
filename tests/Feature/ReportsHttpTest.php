@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
+use ZipArchive;
 
 class ReportsHttpTest extends TestCase
 {
@@ -164,16 +165,36 @@ class ReportsHttpTest extends TestCase
         $this->assertCount(2, $this->getJson('/api/reportes/existencias')->assertOk()->json('data'));
     }
 
-    public function test_stock_export_preserves_location_permissions(): void
+    public function test_stock_export_respects_the_location_filter_and_is_closed_to_staff(): void
     {
-        $this->actingAs($this->warehouseWorker);
-        $response = $this->get('/reportes/existencias?export=csv')
-            ->assertOk()->assertDownload('ferrestock-existencias.csv');
-        $csv = $response->streamedContent();
+        $csv = $this->actingAs($this->admin)->get("/reportes/existencias?export=csv&location_id=$this->warehouse")
+            ->assertOk()->assertDownload('ferrestock-existencias.csv')->streamedContent();
         $this->assertStringContainsString('Bodega', $csv);
         $this->assertStringNotContainsString('Tienda', $csv);
-        $this->get("/reportes/existencias?export=csv&location_id=$this->store")->assertForbidden();
-        $this->get('/reportes/ventas?export=csv')->assertForbidden();
+
+        foreach ([$this->warehouseWorker, $this->cashier] as $worker) {
+            $this->actingAs($worker)->get('/reportes/existencias?export=csv')->assertForbidden();
+        }
+    }
+
+    public function test_excel_export_is_a_workbook_with_numbers_and_literal_text(): void
+    {
+        DB::table('products')->where('id', $this->screw)->update(['name' => '=1+1 & <clavo>']);
+        $response = $this->actingAs($this->admin)->get("/reportes/existencias?export=xlsx&location_id=$this->warehouse")
+            ->assertOk()->assertDownload('ferrestock-existencias.xlsx');
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($response->baseResponse->getFile()->getPathname()));
+        $sheet = simplexml_load_string($zip->getFromName('xl/worksheets/sheet1.xml'));
+        $cells = $sheet->sheetData->row[1]->c;
+
+        $this->assertSame('=1+1 & <clavo>', (string) $cells[1]->is->t);
+        $this->assertCount(0, $cells[1]->f);
+        $this->assertSame('', (string) $cells[3]['t']);
+        $this->assertSame('40.0000', (string) $cells[3]->v);
+        $this->assertStringNotContainsString('Tienda', $sheet->asXML());
+        $zip->close();
+        unlink($response->baseResponse->getFile()->getPathname());
     }
 
     public function test_server_validation_rejects_bad_filters(): void
@@ -191,14 +212,12 @@ class ReportsHttpTest extends TestCase
     public function test_web_pages_state_the_rules_and_follow_each_role(): void
     {
         $this->actingAs($this->admin)->get('/reportes')->assertRedirect('/reportes/ventas');
-        $this->actingAs($this->warehouseWorker)->get('/reportes')->assertRedirect('/reportes/existencias');
         $this->actingAs($this->admin)->get('/reportes/ventas')->assertOk()
             ->assertSee('Qué incluye este reporte y cómo se calcula')->assertSee('Neto: bruto menos reembolsos', false)->assertSee('L 150.00')->assertSee('L 105.00');
         $this->actingAs($this->admin)->get('/reportes/ventas', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertDontSee('Qué incluye');
         $this->actingAs($this->admin)->get('/reportes/productos-mas-vendidos?order=amount')->assertOk()->assertSee('Valor acreditado')->assertSee('importe neto');
-        $this->actingAs($this->warehouseWorker)->get('/reportes/existencias')->assertOk()->assertSee('Bodega')->assertDontSee('Tienda');
-        $this->actingAs($this->warehouseWorker)->get('/reportes/ventas')->assertForbidden();
-        $this->actingAs($this->cashier)->get('/reportes/existencias')->assertOk()->assertSee('Tienda');
+        $this->actingAs($this->warehouseWorker)->get('/reportes/existencias')->assertForbidden();
+        $this->actingAs($this->cashier)->get('/reportes/ventas')->assertForbidden();
     }
 
     /**

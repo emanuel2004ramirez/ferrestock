@@ -6,6 +6,7 @@ use App\FerreStock\RuleViolation;
 use App\FerreStock\UserQueries;
 use App\FerreStock\UserService;
 use App\Http\Requests\ListUsersRequest;
+use App\Http\Requests\ResetPasswordRequest;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserAccessRequest;
 use App\Models\User;
@@ -62,6 +63,13 @@ class UserController extends Controller
         }
 
         return to_route('users.edit', $user)->with('status', 'Acceso actualizado.');
+    }
+
+    public function password(ResetPasswordRequest $request, User $user, UserService $service): RedirectResponse
+    {
+        $service->resetPassword($user->id, $request->validated('password'));
+
+        return to_route('users.edit', $user)->with('status', 'Contraseña cambiada.');
     }
 
     public function audit(ListUsersRequest $request, User $user, UserQueries $queries): View

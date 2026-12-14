@@ -161,7 +161,8 @@ class CatalogController extends Controller
         $this->mutate(fn () => $this->service->trash($model, $id));
 
         return $request->is('api/*') ? response()->noContent()
-            : to_route('catalogs.index', $catalog)->with('status', 'Registro enviado a la papelera.');
+            : to_route('catalogs.index', $catalog)->with('status', $request->user()->can('view-trash')
+                ? 'Registro enviado a la papelera.' : 'Registro eliminado.');
     }
 
     public function restore(Request $request, string $catalog, int $id): mixed

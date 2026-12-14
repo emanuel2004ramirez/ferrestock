@@ -45,6 +45,15 @@
                 <a href="{{ route('users.index') }}">Volver a usuarios</a>
             </div>
         </x-ui.form>
+
+        @if (auth()->user()->role === 'root')
+            <x-ui.form :action="route('users.password', $account)" method="PATCH" class="module-stack">
+                <h2 class="text-base font-semibold">Cambiar contraseña</h2>
+                <x-ui.input type="password" name="password" label="Contraseña nueva (12 caracteres o más)" autocomplete="new-password" minlength="12" maxlength="72" required />
+                <x-ui.input type="password" name="password_confirmation" label="Repite la contraseña" autocomplete="new-password" minlength="12" maxlength="72" required />
+                <button type="submit" class="button justify-self-start">Cambiar contraseña</button>
+            </x-ui.form>
+        @endif
         @endif
     </div>
 @endsection

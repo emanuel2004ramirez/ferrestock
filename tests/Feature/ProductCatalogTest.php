@@ -35,7 +35,7 @@ class ProductCatalogTest extends TestCase
     {
         parent::setUp();
 
-        $admin = User::factory()->create(['role' => 'admin', 'active' => true]);
+        $admin = User::factory()->create(['role' => 'root', 'active' => true]);
         $this->actingAs($admin, 'web');
         $this->withToken($admin->createToken('Pruebas')->plainTextToken);
         $this->unit = app(Catalog::class)->save(Unit::class, ['code' => 'UN', 'name' => 'Unidad', 'fractional' => false]);

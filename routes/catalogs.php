@@ -17,11 +17,15 @@ Route::prefix('catalogos/{catalog}')
             }
         });
 
-        Route::middleware('can:manage-catalogs')->group(function () use ($api) {
+        // La papelera es solo de root; los demás reciben 404, como si no existiera.
+        Route::middleware('can:view-trash')->group(function (): void {
             Route::get('/papelera', 'index')->name('trash');
+            Route::post('/{id}/restaurar', 'restore')->whereNumber('id')->name('restore');
+        });
+
+        Route::middleware('can:manage-catalogs')->group(function () use ($api) {
             Route::patch('/{id}', 'save')->whereNumber('id')->name('update');
             Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
-            Route::post('/{id}/restaurar', 'restore')->whereNumber('id')->name('restore');
             Route::post('/{id}/personal', 'assign')->whereNumber('id')->name('assign');
             Route::delete('/{id}/personal/{assignment}', 'revoke')->whereNumber(['id', 'assignment'])->name('revoke');
 

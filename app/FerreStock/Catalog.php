@@ -75,7 +75,7 @@ class Catalog
                             if ($record instanceof Presentation) {
                                 $used->where('product_id', $record->product_id);
                             }
-                            RuleViolation::ensure(! $used->exists(), 'El código o SKU ya existe. Revisa también la papelera.');
+                            RuleViolation::ensure(! $used->exists(), 'El código o SKU ya está en uso.');
                         }
                     }
                 }
@@ -114,7 +114,7 @@ class Catalog
                     ->where('product_id', $record->product_id)
                     ->where('provider_id', $record->provider_id)
                     ->exists();
-                RuleViolation::ensure(! $duplicate, 'El producto ya está asociado a este proveedor. Revisa también la papelera.');
+                RuleViolation::ensure(! $duplicate, 'El producto ya está asociado a este proveedor.');
             }
             $record->save();
 

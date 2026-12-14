@@ -19,7 +19,7 @@ class ListUsersRequest extends FormRequest
             'q' => ['nullable', 'string', 'max:100'],
             'role' => ['nullable', Rule::in(array_keys(User::ROLES))],
             'active' => ['nullable', 'boolean'],
-            'action' => ['nullable', Rule::in(['bootstrapped', 'created', 'access_changed'])],
+            'action' => ['nullable', Rule::in(['bootstrapped', 'created', 'access_changed', 'password_reset'])],
             'page' => ['sometimes', 'integer', 'min:1'],
         ];
     }

@@ -109,7 +109,7 @@ class AssistantTest extends TestCase
         });
         $this->fake([$this->toolCall('product_availability', ['product' => 'foco led']), $this->modelText('¿Cuál de los dos focos?')]);
 
-        $response = $this->actingAs($this->cashier)->postJson('/asistente/mensajes', ['message' => 'cuántos focos led hay'])->assertOk();
+        $response = $this->actingAs($this->cashier)->postJson('/api/asistente/mensajes', ['message' => 'cuántos focos led hay'])->assertOk();
 
         $this->assertSame(['LED15', 'LED9'], collect($response->json('data.tables.0.rows'))->pluck(0)->sort()->values()->all());
         $this->assertSame('Coincidencias: elige una', $response->json('data.tables.0.title'));
@@ -127,7 +127,7 @@ class AssistantTest extends TestCase
             $this->modelText('Listo.'),
         ]);
 
-        $response = $this->actingAs($this->warehouseWorker)->postJson('/asistente/mensajes', ['message' => 'ventas de enero y clavos'])->assertOk();
+        $response = $this->actingAs($this->warehouseWorker)->postJson('/api/asistente/mensajes', ['message' => 'ventas de enero y clavos'])->assertOk();
 
         $requests = collect(Http::recorded())->map(fn ($pair) => $pair[0]);
         $declared = collect($requests->first()->data()['tools'][0]['functionDeclarations'])->pluck('name')->all();
@@ -167,19 +167,19 @@ class AssistantTest extends TestCase
     {
         $this->fake([$this->toolCall('prepare_quote_draft', ['items' => [['product' => 'LED9', 'quantity' => 3]]]), $this->modelText('Revisa la propuesta y confirma.')]);
 
-        $response = $this->actingAs($this->cashier)->postJson('/asistente/mensajes', ['message' => 'cotiza 3 bombillos'])->assertOk();
+        $response = $this->actingAs($this->cashier)->postJson('/api/asistente/mensajes', ['message' => 'cotiza 3 bombillos'])->assertOk();
         $this->assertSame(0, Quote::count());
         $this->assertStringContainsString('L 135.00', json_encode($response->json('data.tables.0.rows'), JSON_UNESCAPED_UNICODE));
         $token = $response->json('data.actions.0.token');
         $this->assertSame(40, strlen($token));
 
-        $this->actingAs($this->otherCashier)->postJson('/asistente/confirmar', ['token' => $token])->assertUnprocessable();
-        $this->actingAs($this->warehouseWorker)->postJson('/asistente/confirmar', ['token' => $token])->assertForbidden();
-        $this->actingAs($this->cashier)->postJson('/asistente/confirmar', ['token' => 'corto'])->assertJsonValidationErrors('token');
+        $this->actingAs($this->otherCashier)->postJson('/api/asistente/confirmar', ['token' => $token])->assertUnprocessable();
+        $this->actingAs($this->warehouseWorker)->postJson('/api/asistente/confirmar', ['token' => $token])->assertForbidden();
+        $this->actingAs($this->cashier)->postJson('/api/asistente/confirmar', ['token' => 'corto'])->assertJsonValidationErrors('token');
         $this->assertSame(0, Quote::count());
 
-        $first = $this->actingAs($this->cashier)->postJson('/asistente/confirmar', ['token' => $token])->assertCreated();
-        $retry = $this->actingAs($this->cashier)->postJson('/asistente/confirmar', ['token' => $token])->assertCreated();
+        $first = $this->actingAs($this->cashier)->postJson('/api/asistente/confirmar', ['token' => $token])->assertCreated();
+        $retry = $this->actingAs($this->cashier)->postJson('/api/asistente/confirmar', ['token' => $token])->assertCreated();
         $this->assertSame($first->json('data.quote_id'), $retry->json('data.quote_id'));
         $this->assertSame(1, Quote::count());
         $quote = Quote::sole();
@@ -187,7 +187,7 @@ class AssistantTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['entity' => 'assistant', 'action' => 'quote_draft_confirmed']);
 
         Cache::flush();
-        $this->actingAs($this->cashier)->postJson('/asistente/confirmar', ['token' => str_repeat('a', 40)])->assertUnprocessable();
+        $this->actingAs($this->cashier)->postJson('/api/asistente/confirmar', ['token' => str_repeat('a', 40)])->assertUnprocessable();
         $this->assertSame(0, Sale::count());
     }
 
@@ -307,7 +307,7 @@ class AssistantTest extends TestCase
         $this->actingAs($this->admin)->postJson('/asistente/mensajes', ['message' => 'a'])->assertOk();
         $this->actingAs($this->admin)->postJson('/asistente/mensajes', ['message' => 'b'])->assertOk();
         $this->actingAs($this->admin)->postJson('/asistente/mensajes', ['message' => 'c'])->assertStatus(429);
-        $this->actingAs($this->cashier)->postJson('/asistente/mensajes', ['message' => 'd'])->assertOk();
+        $this->actingAs($this->cashier)->postJson('/api/asistente/mensajes', ['message' => 'd'])->assertOk();
 
         RateLimiter::clear('assistant');
         $thread = [];
@@ -380,7 +380,7 @@ class AssistantTest extends TestCase
     private function toolsFor(User $user): array
     {
         $this->fake([$this->modelText('ok')]);
-        $this->actingAs($user)->postJson('/asistente/mensajes', ['message' => 'herramientas'])->assertOk();
+        $this->actingAs($user)->postJson('/api/asistente/mensajes', ['message' => 'herramientas'])->assertOk();
         $request = collect(Http::recorded())->map(fn ($pair) => $pair[0])->last();
 
         return collect($request->data()['tools'][0]['functionDeclarations'])->pluck('name')->all();
