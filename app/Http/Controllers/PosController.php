@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\FerreStock\CashDrawer;
 use App\FerreStock\Inventory;
 use App\FerreStock\Payments;
 use App\FerreStock\QuoteService;
@@ -58,7 +59,9 @@ class PosController extends Controller
         $pendingQuotes = Quote::where('status', 'draft')->where('valid_until', '>', now())->with('customer:id,name')
             ->latest('id')->get(['id', 'customer_id', 'total', 'valid_until']);
 
-        return view('pos.index', $data + compact('user', 'lines', 'stores', 'pendingQuotes', 'contacts', 'counterId'));
+        $cashShift = app(CashDrawer::class)->active($user);
+
+        return view('pos.index', $data + compact('cashShift', 'user', 'lines', 'stores', 'pendingQuotes', 'contacts', 'counterId'));
     }
 
     /**
@@ -117,7 +120,7 @@ class PosController extends Controller
         $document = $convert ? Quote::findOrFail($id) : Sale::findOrFail($id);
         $tender = $payments->tender($document->total, $request->validated());
         $args = [$id, $request->validated('allocations') ?? [], $tender, $request->validated('request_key'),
-            $request->boolean('immediate'), $request->validated('immediate_allocations') ?? []];
+            $request->boolean('immediate'), $request->validated('immediate_allocations') ?? [], ! $request->is('api/*')];
         $receipt = $convert ? $this->sales->convertQuote(...$args) : $this->sales->confirm(...$args);
 
         return $request->is('api/*') ? response()->json(['data' => $receipt]) : to_route('pos.index')->with('receipt', $receipt);

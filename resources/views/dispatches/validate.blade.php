@@ -14,7 +14,13 @@
         <x-ui.input name="ticket_code" label="Código del ticket" maxlength="80" autocomplete="off" autofocus required />
         <button class="button" type="submit">Buscar</button>
     </x-ui.form>
-    <p>Escaneá el QR con un lector o escribí el código impreso. Los guiones y las minúsculas no importan.</p>
+    <p>Escaneá el QR con la cámara o un lector, o escribí el código impreso. Los guiones y las minúsculas no importan.</p>
+    <div class="module-stack" data-qr-scanner>
+        <button type="button" class="button button--secondary" data-qr-start hidden>Escanear con la cámara</button>
+        <video class="w-full max-w-sm rounded-lg" muted playsinline hidden></video>
+        <button type="button" class="button button--secondary" data-qr-stop hidden>Cerrar cámara</button>
+        <p role="status" data-qr-message></p>
+    </div>
     @if (session('reissue'))
         <x-ui.form :action="route('dispatches.ticket.issue', session('reissue'))" target="_blank">
             <p>El código usado ya no sirve y quedan productos pendientes.</p>
@@ -28,6 +34,7 @@
     <h2 id="found-dispatch" class="text-lg font-semibold">
         Turno {{ $dispatch->queue_number ?? '—' }} · {{ $dispatch->reference }} · {{ $dispatch->location->name }} · Venta V-{{ $dispatch->sale_id }}
     </h2>
+    <p><strong>Cliente: {{ $dispatch->sale->customer?->name ?? '—' }}</strong></p>
     <p>{{ \App\Models\Dispatch::STATUSES[$dispatch->status] }}. Confirma solo las cantidades que entregas ahora.</p>
     <x-ui.form :action="route('dispatches.confirm')" class="module-stack">
         <input type="hidden" name="token" value="{{ $code }}">
@@ -45,3 +52,7 @@
 </section>
 @endisset
 @endsection
+
+@push('scripts')
+    <script type="module" src="{{ asset('qr-camara.js') }}"></script>
+@endpush

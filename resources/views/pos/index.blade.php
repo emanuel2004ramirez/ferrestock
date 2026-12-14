@@ -2,6 +2,10 @@
 @section('title','Punto de venta')
 @section('content')
 <div class="module-heading"><h1>Punto de venta</h1><a class="button" href="{{ route('pos.index') }}">Nueva venta</a></div>
+<div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-800">
+    <span>{{ isset($cashShift) ? 'Caja '.$cashShift->register.' · '.$cashShift->location->name.' · Turno #'.$cashShift->id : 'Caja cerrada · Abrí un turno antes de cobrar' }}</span>
+    <a class="button button--secondary" href="{{ route('pos.cash.index') }}">{{ isset($cashShift) ? 'Arqueo y cierre' : 'Abrir caja' }}</a>
+</div>
 @if($errors->any())
     <x-ui.alert variant="error">
         {{ $errors->has('allocations.*') ? 'Revisa la distribución de los productos marcados.' : $errors->first() }}
@@ -156,7 +160,7 @@
         @endpush
     @endunless
     @if($document = $quote ?? $sale)
-        <form class="module-stack items-start lg:grid-cols-[minmax(0,1fr)_18rem]" method="post" id="checkout" data-total="{{ $document->total }}" data-retry="{{ old('request_key') ? 1 : 0 }}" action="{{ $quote ? route('pos.convert',$quote) : route('pos.confirm',$sale) }}">
+        <form class="module-stack items-start lg:grid-cols-[minmax(0,1fr)_18rem]" method="post" id="checkout" data-cash-open="{{ isset($cashShift) ? 1 : 0 }}" data-total="{{ $document->total }}" data-retry="{{ old('request_key') ? 1 : 0 }}" action="{{ $quote ? route('pos.convert',$quote) : route('pos.confirm',$sale) }}">
             @csrf
             <input type="hidden" name="request_key" value="{{ old('request_key',Str::uuid()) }}">
             <section class="content-card module-stack">

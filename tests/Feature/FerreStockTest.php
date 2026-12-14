@@ -111,6 +111,7 @@ class FerreStockTest extends TestCase
         $this->get("/pos?sale=$sale->id")->assertOk()->assertSee('240.00')->assertSee('30.0000');
         $line = $sale->saleLines()->sole();
         $payload = ['allocations' => [$line->id => [$this->store => 20, $this->warehouse => 4]], 'request_key' => 'retry', 'card' => '40', 'cash' => '199'];
+        $this->post('/pos/caja/abrir', ['location_id' => $this->store, 'register' => '1', 'opening_cash' => '0', 'request_key' => 'open-test'])->assertSessionHasNoErrors();
         $url = "/pos/$sale->id/confirmar";
         $missing = ['allocations' => [$line->id => [$this->store => '', $this->warehouse => '']]] + $payload;
         $message = 'Asigna una cantidad a la tienda, a la bodega o a ambas.';

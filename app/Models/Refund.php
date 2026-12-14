@@ -8,7 +8,7 @@ class Refund extends ModelBase
 {
     protected $table = 'refunds';
 
-    protected $fillable = ['payment_id', 'sales_return_id', 'cancellation_id', 'amount'];
+    protected $fillable = ['cash_shift_id', 'payment_id', 'sales_return_id', 'cancellation_id', 'amount'];
 
     protected const IMMUTABLE = true;
 

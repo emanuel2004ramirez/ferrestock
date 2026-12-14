@@ -72,6 +72,8 @@ class FulfillmentFlowTest extends TestCase
                 $stock->adjust($this->{$property}, $this->warehouse, 'initial', 100, 'Inicial', "warehouse.$property");
             }
         });
+        $this->actingAs($this->cashier);
+        $this->post('/pos/caja/abrir', ['location_id' => $this->store, 'register' => '1', 'opening_cash' => '0', 'request_key' => 'open-test'])->assertSessionHasNoErrors();
     }
 
     public function test_immediate_sale_charges_delivers_and_leaves_nothing_pending(): void
@@ -106,7 +108,7 @@ class FulfillmentFlowTest extends TestCase
         $this->assertTurns($this->store, [[1, 'ready']]);
 
         $typed = strtolower(implode(' - ', str_split($code, 4)));
-        $this->post('/despachos/validar', ['ticket_code' => $typed])->assertOk()->assertSee('Pintura')->assertSee('Pendiente 3.0000');
+        $this->post('/despachos/validar', ['ticket_code' => $typed])->assertOk()->assertSee('Pintura')->assertSee('Pendiente 3.0000')->assertSee('Cliente: Cliente Secreto')->assertSee('qr-camara.js', false);
         $this->assertSame(0, Delivery::count());
 
         $this->post('/despachos/validar/confirmar', ['token' => $code, 'request_key' => 'hand', 'quantities' => [$dispatch->dispatchLines()->sole()->id => '3']])

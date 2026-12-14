@@ -9,7 +9,7 @@ class Payment extends ModelBase
 {
     protected $table = 'payments';
 
-    protected $fillable = ['sale_id', 'method', 'received', 'applied', 'change'];
+    protected $fillable = ['cash_shift_id', 'sale_id', 'method', 'received', 'applied', 'change'];
 
     protected const IMMUTABLE = true;
 

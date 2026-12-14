@@ -47,16 +47,16 @@ class SaleService
      * $allocations queda pendiente de retiro y $handover se entrega en este momento desde la tienda,
      * ambos como [línea => [ubicación => cantidad base]]. $immediate entrega toda la asignación.
      */
-    public function confirm(int $id, array $allocations, array $payments, string $key, bool $immediate = false, array $handover = []): array
+    public function confirm(int $id, array $allocations, array $payments, string $key, bool $immediate = false, array $handover = [], bool $requireCashShift = false): array
     {
-        return $this->operations->run('sale.confirm', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $immediate, $key, $handover) {
-            return $this->confirmSale(Sale::findOrFail($id), $allocations, $payments, $immediate, $key, $handover);
+        return $this->operations->run('sale.confirm', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $immediate, $key, $handover, $requireCashShift) {
+            return $this->confirmSale(Sale::findOrFail($id), $allocations, $payments, $immediate, $key, $handover, $requireCashShift);
         }, $key, $this->fingerprint($id, $allocations, $payments, $immediate, $handover));
     }
 
-    public function convertQuote(int $id, array $allocations, array $payments, string $key, bool $immediate = false, array $handover = []): array
+    public function convertQuote(int $id, array $allocations, array $payments, string $key, bool $immediate = false, array $handover = [], bool $requireCashShift = false): array
     {
-        return $this->operations->run('quote.convert', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $key, $immediate, $handover) {
+        return $this->operations->run('quote.convert', ['admin', 'cashier'], function () use ($id, $allocations, $payments, $key, $immediate, $handover, $requireCashShift) {
             $quote = Quote::findOrFail($id);
             RuleViolation::ensure($quote->status === 'accepted' && $quote->valid_until->isFuture(), 'Se requiere una cotización aceptada y vigente.');
             $sale = Sale::create(['customer_id' => $quote->customer_id, 'quote_id' => $id, 'status' => 'draft']);
@@ -74,7 +74,7 @@ class SaleService
             }
             RuleViolation::ensure(count($allocations) === count($mapped) && count($handover) === count($now)
                 && $this->pricing->total($sale->saleLines) === $quote->total, 'Las asignaciones o el importe no coinciden con la cotización.');
-            $result = $this->confirmSale($sale, $mapped, $payments, $immediate, $key, $now);
+            $result = $this->confirmSale($sale, $mapped, $payments, $immediate, $key, $now, $requireCashShift);
             $quote->update(['status' => 'converted']);
 
             return $result;
@@ -87,7 +87,7 @@ class SaleService
         return [$id, $allocations, $payments, $immediate, ...($handover === [] ? [] : [$handover])];
     }
 
-    private function confirmSale(Sale $sale, array $allocations, array $payments, bool $immediate, string $key, array $handover): array
+    private function confirmSale(Sale $sale, array $allocations, array $payments, bool $immediate, string $key, array $handover, bool $requireCashShift): array
     {
         RuleViolation::ensure($sale->status === 'draft', 'La venta ya no se encuentra en borrador.');
         Catalog::active(Customer::class, $sale->customer_id);
@@ -115,7 +115,7 @@ class SaleService
             RuleViolation::ensure($sum === $line->base_quantity, 'La suma de reservas debe igualar lo vendido por línea.');
         }
         $sale->update(['total' => $this->pricing->total($lines), 'status' => 'confirmed', 'confirmed_at' => now()]);
-        $change = $this->payments->record($sale, $payments);
+        $change = $this->payments->record($sale, $payments, $requireCashShift);
 
         $dispatches = [];
         // Primero lo que el cliente se lleva: sus despachos se cierran antes de abrir los de retiro.

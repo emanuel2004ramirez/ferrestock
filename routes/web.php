@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CashShiftController;
 use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\LoginController;
@@ -29,6 +30,11 @@ Route::middleware(['auth', 'restrict.display'])->group(function () {
     require __DIR__.'/purchases.php';
     Route::get('/compras/crear', [PurchaseController::class, 'create'])->name('purchases.create');
     require __DIR__.'/pos.php';
+    Route::prefix('pos/caja')->name('pos.cash.')->controller(CashShiftController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('/abrir', 'open')->name('open');
+        Route::post('/{shift}/cerrar', 'close')->whereNumber('shift')->name('close');
+    });
     require __DIR__.'/dispatches.php';
     require __DIR__.'/display.php';
     // Pantallas de ticket: solo web. La API ya expone despachos/{id}/qr, qr/validar y qr/confirmar.

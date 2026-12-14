@@ -225,6 +225,7 @@ class DispatchHttpTest extends TestCase
         $payload = ['allocations' => [$line->id => [$this->store => 2]], 'request_key' => 'pos.now', 'cash' => '20', 'immediate' => '1'];
 
         $this->actingAs($this->cashier);
+        $this->post('/pos/caja/abrir', ['location_id' => $this->store, 'register' => '1', 'opening_cash' => '0', 'request_key' => 'open-test'])->assertSessionHasNoErrors();
         $this->post("/pos/$sale/confirmar", $payload)->assertRedirect()->assertSessionHas('receipt.dispatches', fn (array $dispatches) => collect($dispatches)->every(fn (array $d) => $d['status'] === 'delivered'));
         $this->post("/pos/$sale/confirmar", $payload)->assertRedirect();
 
@@ -241,6 +242,7 @@ class DispatchHttpTest extends TestCase
         $line = SaleLine::where('sale_id', $sale)->sole();
         $this->actingAs($this->cashier);
 
+        $this->post('/pos/caja/abrir', ['location_id' => $this->store, 'register' => '1', 'opening_cash' => '0', 'request_key' => 'open-test'])->assertSessionHasNoErrors();
         $this->post("/pos/$sale/confirmar", ['allocations' => [$line->id => [$this->warehouse => 2]], 'request_key' => 'pos.wh', 'cash' => '20', 'immediate' => '1'])
             ->assertSessionHasErrors('pos');
         $this->assertSame('draft', Sale::findOrFail($sale)->status);

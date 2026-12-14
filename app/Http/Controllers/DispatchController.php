@@ -88,7 +88,7 @@ class DispatchController extends Controller
     public function inspect(DispatchRequest $request, DispatchQr $codes): View
     {
         $code = DispatchQr::normalize($request->validated('ticket_code'));
-        $dispatch = $codes->inspect($code)->load('location:id,name', 'dispatchLines.reservation', 'dispatchLines.saleLine');
+        $dispatch = $codes->inspect($code)->load('location:id,name', 'sale.customer', 'dispatchLines.reservation', 'dispatchLines.saleLine');
 
         return view('dispatches.validate', compact('dispatch', 'code'));
     }

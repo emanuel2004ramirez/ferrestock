@@ -3,6 +3,7 @@
 namespace App\FerreStock;
 
 use App\Models\Cancellation;
+use App\Models\Location;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Sale;
@@ -10,6 +11,8 @@ use App\Models\SalesReturn;
 
 class Payments
 {
+    public function __construct(private CashDrawer $drawer, private Actor $actor) {}
+
     public function tender(string $total, array $amounts): array
     {
         $remaining = $total;
@@ -30,8 +33,13 @@ class Payments
         return $payments;
     }
 
-    public function record(Sale $sale, array $payments): string
+    public function record(Sale $sale, array $payments, bool $requireCashShift = false): string
     {
+        $shift = $this->drawer->active($this->actor->user());
+        RuleViolation::ensure(! $requireCashShift || $shift !== null, 'Abrí un turno de caja antes de cobrar.');
+        if ($requireCashShift) {
+            Catalog::active(Location::class, $shift->location_id);
+        }
         $change = '0.00';
         $sum = '0.00';
         foreach ($payments as $input) {
@@ -42,7 +50,7 @@ class Payments
             RuleViolation::ensure(bccomp($applied, '0', 2) > 0 && Decimal::atLeast($received, $applied), 'Importe aplicado inválido.');
             RuleViolation::ensure($method === 'cash' || $received === $applied, 'Solo el efectivo permite cambio.');
             $payment = Payment::create([
-                'sale_id' => $sale->id, 'method' => $method, 'applied' => $applied,
+                'cash_shift_id' => $shift?->id, 'sale_id' => $sale->id, 'method' => $method, 'applied' => $applied,
                 'received' => $received, 'change' => bcsub($received, $applied, 2),
             ]);
             $sum = bcadd($sum, $applied, 2);
@@ -60,7 +68,13 @@ class Payments
             $available = bcsub($payment->applied, $already, 2);
             $portion = Decimal::atLeast($available, $amount) ? $amount : $available;
             if (bccomp($portion, '0', 2) > 0) {
+                $shift = null;
+                if ($payment->method === 'cash') {
+                    $shift = $this->drawer->active($this->actor->user());
+                    RuleViolation::ensure($payment->cash_shift_id === null || $shift !== null, 'Abrí un turno para registrar el reembolso en efectivo.');
+                }
                 Refund::create([
+                    'cash_shift_id' => $shift?->id,
                     'payment_id' => $payment->id, 'amount' => $portion,
                     'sales_return_id' => $document instanceof SalesReturn ? $document->id : null,
                     'cancellation_id' => $document instanceof Cancellation ? $document->id : null,

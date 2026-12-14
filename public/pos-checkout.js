@@ -174,7 +174,7 @@ function setupCheckout(form) {
         const [cash, ...electronic] = methods.map(input => cents(input.value));
         const balance = paymentBalance(total, cash, electronic.reduce((sum, amount) => sum + amount, 0));
         form.querySelector('#balance').textContent = ready ? balance.text : 'Revisá la distribución de productos.';
-        form.querySelector('button').disabled = !ready || !balance.valid;
+        form.querySelector('button').disabled = form.dataset.cashOpen === '0' || !ready || !balance.valid;
     }
 
     function showPayment(reset) {
